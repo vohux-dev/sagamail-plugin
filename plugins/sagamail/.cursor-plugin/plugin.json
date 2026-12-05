@@ -1,0 +1,15 @@
+{
+  "name": "sagamail",
+  "displayName": "SagaMail",
+  "version": "0.2.5",
+  "description": "Local-first macOS email search, Today Briefing, attachment extraction, and inbox triage via SagaMail.",
+  "author": {
+    "name": "Vohux Inc.",
+    "url": "https://sagamail.app"
+  },
+  "homepage": "https://sagamail.app",
+  "repository": "https://github.com/vohux-dev/sagamail-plugin",
+  "license": "MIT",
+  "logo": "assets/icon.png",
+  "mcp": "./mcp_config.json"
+}

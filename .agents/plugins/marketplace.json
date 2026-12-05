@@ -1,0 +1,20 @@
+{
+  "name": "sagamail-marketplace",
+  "interface": {
+    "displayName": "SagaMail Official Plugins"
+  },
+  "plugins": [
+    {
+      "name": "sagamail",
+      "source": {
+        "source": "local",
+        "path": "./plugins/sagamail"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

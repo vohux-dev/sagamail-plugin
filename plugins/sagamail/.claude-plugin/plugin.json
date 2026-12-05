@@ -1,0 +1,30 @@
+{
+  "name": "sagamail",
+  "version": "0.2.5",
+  "description": "Local-first macOS email search, thread context, Today Briefing, attachment extraction, and draft-first triage via SagaMail.",
+  "author": {
+    "name": "Vohux Inc.",
+    "email": "info@vohux.com",
+    "url": "https://sagamail.app"
+  },
+  "homepage": "https://sagamail.app",
+  "repository": "https://github.com/vohux-dev/sagamail-plugin",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "keywords": [
+    "email",
+    "macos",
+    "imap",
+    "gmail",
+    "triage",
+    "mcp",
+    "privacy"
+  ],
+  "mcpServers": {
+    "sagamail": {
+      "type": "stdio",
+      "command": "${CLAUDE_PLUGIN_ROOT}/scripts/run-sagamail-mcp.sh",
+      "args": []
+    }
+  }
+}

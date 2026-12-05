@@ -1,0 +1,14 @@
+{
+  "name": "sagamail",
+  "version": "0.2.5",
+  "description": "Local-first macOS email intelligence, search, Today Briefing, and draft-first triage via SagaMail.",
+  "contextFileName": "plugins/sagamail/rules/AGENTS.md",
+  "mcpServers": {
+    "sagamail": {
+      "command": "python3",
+      "args": [
+        "${extensionPath}/plugins/sagamail/scripts/sagamail_mcp_bridge.py"
+      ]
+    }
+  }
+}
