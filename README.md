@@ -1,5 +1,8 @@
 # SagaMail Agent Plugin (`sagamail`)
 
+[![SagaMail MCP server](https://glama.ai/mcp/servers/vohux-dev/sagamail-plugin/badges/score.svg)](https://glama.ai/mcp/servers/vohux-dev/sagamail-plugin)
+
+
 Official multi-platform AI agent plugin and Model Context Protocol (MCP) bridge for **[SagaMail for macOS](https://sagamail.app)** (*"Every account. One command."*).
 
 - **MCP Registry Name:** `mcp-name: app.sagamail/sagamail`
@@ -54,3 +57,10 @@ Add `sagamail` to your `mcpServers` config (or click **Install** inside **SagaMa
 - Privacy Policy: https://sagamail.app/privacy
 - Terms of Service: https://sagamail.app/terms
 - Publisher: Vohux Inc. (`info@vohux.com`)
+
+## Glama MCP Server Listing & Online Inspector
+
+Explore the **[SagaMail MCP server listing on Glama](https://glama.ai/mcp/servers/vohux-dev/sagamail-plugin)** where you can:
+- Browse all 16 read-only email intelligence tools, schemas, and safety annotations, and check its quality score.
+- Test the server schema online using the **[Glama MCP Inspector](https://glama.ai/mcp/inspector)**.
+
