@@ -1,19 +1,17 @@
 ---
 name: followup-audit
-description: Audit recent Sent threads and conversations in SagaMail to surface unanswered emails, overdue commitments, and pending follow-ups.
+description: Audit sent emails and active threads to surface unanswered questions, overdue commitments, and ready-to-send follow-up nudges.
 ---
 
-# SagaMail Follow-Up Audit
+# Unanswered Sent-Mail & Follow-Up Audit
 
-Use this skill when the user asks "who hasn't replied to me?", "what follow-ups are pending?", or wants a weekly sweep of open loops in SagaMail.
+Use this skill when the user asks who owes them a reply, which sent emails went unanswered, or what follow-ups they should send this week.
 
-## Workflow
-
-1. **Scan Recent Sent & Active Threads:**
-   - Call `search_emails` (scoping to recent outbound queries or target contacts/domains) and inspect thread replies via `get_thread`.
-   - Exclude automated notifications, no-reply addresses, receipts, and threads where the user's message was a terminal acknowledgement ("Thanks!", "Got it").
-2. **Classify Open Loops:**
-   - **Awaiting External Reply:** Outbound question or deliverable sent >= 48 hours ago with no subsequent reply in `get_thread`.
-   - **Owed by User:** Inbound question or request where the user is not the last message in the thread.
-3. **Report & Next Step:**
-   - Present a concise table (`Counterparty`, `Account`, `Subject`, `Age`, `Status`) and offer to draft polite follow-up bumps for selected threads.
+## Audit Procedure
+1. **Inspect Sent Threads:** Review the sent messages or thread summaries provided in the conversation.
+2. **Filter Out Non-Actionable Sent Mail:** Excludethreads where the recipient already replied with closure, automated receipts, or FYI-only replies that asked no question.
+3. **Rank Pending Follow-Ups by Urgency:**
+   - **High Priority (3+ business days unanswered on an explicit ask or deadline)**
+   - **Medium Priority (2–3 business days waiting on scheduling or review)**
+   - **Low Priority (recent or soft check-ins)**
+4. **Prepare Ready-to-Review Nudges:** For each High Priority thread, provide a polite 2–3 sentence follow-up draft for the user's review.
