@@ -31,6 +31,28 @@
         "triage",
         "mcp"
       ]
+    },
+    {
+      "name": "sagamail-skills",
+      "source": "./plugins/sagamail-skills",
+      "description": "Inbox triage, context-aware draft replies, and unanswered sent-mail follow-up audit skills by SagaMail.",
+      "version": "0.2.5",
+      "author": {
+        "name": "Vohux Inc.",
+        "email": "info@vohux.com",
+        "url": "https://sagamail.app"
+      },
+      "homepage": "https://sagamail.app",
+      "repository": "https://github.com/vohux-dev/sagamail-plugin",
+      "license": "MIT",
+      "category": "productivity",
+      "keywords": [
+        "email",
+        "triage",
+        "productivity",
+        "inbox",
+        "followup"
+      ]
     }
   ]
 }

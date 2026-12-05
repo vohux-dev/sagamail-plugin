@@ -1,0 +1,22 @@
+{
+  "name": "sagamail-skills",
+  "version": "0.2.5",
+  "description": "Inbox triage, context-aware draft replies, and unanswered sent-mail follow-up audit skills by SagaMail (Vohux Inc.).",
+  "author": {
+    "name": "Vohux Inc.",
+    "email": "info@vohux.com",
+    "url": "https://sagamail.app"
+  },
+  "homepage": "https://sagamail.app",
+  "repository": "https://github.com/vohux-dev/sagamail-plugin",
+  "license": "MIT",
+  "icon": "assets/icon.png",
+  "keywords": [
+    "email",
+    "triage",
+    "productivity",
+    "inbox",
+    "followup",
+    "sagamail"
+  ]
+}
