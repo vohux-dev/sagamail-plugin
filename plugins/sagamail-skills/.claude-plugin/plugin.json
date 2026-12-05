@@ -1,6 +1,6 @@
 {
   "name": "sagamail-skills",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Standalone inbox triage, draft-first email reply composition, and unanswered follow-up audit skills by Vohux Inc.",
   "author": {
     "name": "Vohux Inc.",
@@ -10,7 +10,6 @@
   "homepage": "https://sagamail.app",
   "repository": "https://github.com/vohux-dev/sagamail-plugin",
   "license": "MIT",
-  "icon": ".claude-plugin/icon.png",
   "keywords": [
     "email",
     "triage",
