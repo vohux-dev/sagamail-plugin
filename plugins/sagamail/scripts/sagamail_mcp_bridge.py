@@ -1,0 +1,580 @@
+#!/usr/bin/env python3
+"""SagaMail Universal MCP Bridge (MIT License — Vohux Inc.).
+
+Connects MCP hosts (Claude Code, Claude Desktop, OpenAI Codex, Google Antigravity,
+Gemini CLI, Cursor, VS Code, Windsurf, Smithery, Glama, Cline) over stdio to the
+local SagaMail macOS agent socket at 127.0.0.1:7892.
+
+Privacy & CASA Guarantee:
+- Connects exclusively to 127.0.0.1 (loopback) on your Mac.
+- Zero email bodies, headers, attachments, or tokens ever transit Vohux or third-party cloud servers.
+- When SagaMail.app is not running (e.g. during headless marketplace validation),
+  `initialize`, `ping`, and `tools/list` remain available with full MCP safety annotations
+  (`readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false`).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+HOST = "127.0.0.1"
+DEFAULT_PORT = 7892
+PORT_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-port"
+TOKEN_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-token"
+KEYCHAIN_SERVICE = "com.sagamail.keychain"
+KEYCHAIN_ACCOUNT = "com.sagamail.keychain.mcp.socket_bearer_token"
+
+ANNOTATED_TOOLS: list[dict] = json.loads(r"""[
+  {
+    "annotations": {
+      "title": "Search Emails",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Search emails across accounts by query string",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Account ID filter",
+          "type": "string"
+        },
+        "folder": {
+          "description": "Folder/label filter",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max results (default 20)",
+          "type": "integer"
+        },
+        "query": {
+          "description": "Search query",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_emails"
+  },
+  {
+    "annotations": {
+      "title": "Read Email",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Read full email content by message ID",
+    "inputSchema": {
+      "properties": {
+        "id": {
+          "description": "Message ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "read_email"
+  },
+  {
+    "annotations": {
+      "title": "Get Unread",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Get unread message counts per account",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Specific account ID",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_unread"
+  },
+  {
+    "annotations": {
+      "title": "List Accounts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List all configured email accounts",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "list_accounts"
+  },
+  {
+    "annotations": {
+      "title": "Get Thread",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Get all messages in an email thread",
+    "inputSchema": {
+      "properties": {
+        "threadID": {
+          "description": "Thread ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "threadID"
+      ],
+      "type": "object"
+    },
+    "name": "get_thread"
+  },
+  {
+    "annotations": {
+      "title": "List Labels",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List all mail labels",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Account ID",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_labels"
+  },
+  {
+    "annotations": {
+      "title": "Get Contacts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List contacts by message frequency",
+    "inputSchema": {
+      "properties": {
+        "query": {
+          "description": "Search query",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_contacts"
+  },
+  {
+    "annotations": {
+      "title": "Get Subscriptions",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List active email subscriptions",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_subscriptions"
+  },
+  {
+    "annotations": {
+      "title": "Analytics",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Get email analytics summary",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "type": "string"
+        },
+        "days": {
+          "description": "Lookback days (default 30)",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "sagamail_analytics"
+  },
+  {
+    "annotations": {
+      "title": "Bundle List",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List message bundles with counts",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "sagamail_bundle_list"
+  },
+  {
+    "annotations": {
+      "title": "List Drafts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List drafts with previews",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Optional account ID",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_drafts"
+  },
+  {
+    "annotations": {
+      "title": "Read Draft",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Read full draft content by draft ID",
+    "inputSchema": {
+      "properties": {
+        "draftID": {
+          "description": "Draft ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "draftID"
+      ],
+      "type": "object"
+    },
+    "name": "read_draft"
+  },
+  {
+    "annotations": {
+      "title": "Get Today Briefing",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Fetch today's structured TodayBriefing (needsYou, schedule, waiting, fyi)",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_today_briefing"
+  },
+  {
+    "annotations": {
+      "title": "Get Attachment Text",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Extract fenced plain text locally from a PDF, DOCX, RTF, or text attachment",
+    "inputSchema": {
+      "properties": {
+        "attachmentID": {
+          "type": "string"
+        },
+        "messageID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "messageID",
+        "attachmentID"
+      ],
+      "type": "object"
+    },
+    "name": "get_attachment_text"
+  },
+  {
+    "annotations": {
+      "title": "List Agent Actions",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Read recent MCP tool audit log entries",
+    "inputSchema": {
+      "properties": {
+        "limit": {
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_agent_actions"
+  },
+  {
+    "annotations": {
+      "title": "Get Context",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Read Context Brain profiles and resolved variables for recipients and account",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Optional account ID",
+          "type": "string"
+        },
+        "recipients": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_context"
+  }
+]""")
+ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
+
+
+def read_port() -> int:
+    try:
+        val = int(PORT_FILE.read_text(encoding="utf-8").strip())
+        if 0 < val < 65536:
+            return val
+    except (OSError, ValueError):
+        pass
+    return DEFAULT_PORT
+
+
+def read_token() -> str | None:
+    try:
+        tok = TOKEN_FILE.read_text(encoding="utf-8").strip()
+        if tok:
+            return tok
+    except OSError:
+        pass
+    if sys.platform == "darwin" and Path("/usr/bin/security").exists():
+        try:
+            res = subprocess.run(
+                [
+                    "/usr/bin/security",
+                    "find-generic-password",
+                    "-s",
+                    KEYCHAIN_SERVICE,
+                    "-a",
+                    KEYCHAIN_ACCOUNT,
+                    "-w",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=3,
+                check=False,
+            )
+            tok = res.stdout.strip()
+            if tok:
+                return tok
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return None
+
+
+def connect_local_agent(port: int, timeout_s: float) -> socket.socket | None:
+    deadline = time.monotonic() + max(0.0, timeout_s)
+    while True:
+        try:
+            return socket.create_connection((HOST, port), timeout=1.5)
+        except OSError:
+            if time.monotonic() >= deadline:
+                return None
+            time.sleep(0.25)
+
+
+def serve_offline_catalog() -> None:
+    """Serve MCP metadata/tool discovery cleanly when SagaMail.app is not running."""
+    for raw_line in sys.stdin.buffer:
+        line = raw_line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            continue
+        if not isinstance(msg, dict):
+            continue
+        method = msg.get("method", "")
+        req_id = msg.get("id")
+        if req_id is None:
+            continue
+        if method == "initialize":
+            params = msg.get("params") or {}
+            proto = params.get("protocolVersion") or "2024-11-05"
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "protocolVersion": proto,
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {"name": "sagamail", "version": "0.2.5"},
+                },
+            }
+        elif method == "ping":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {}}
+        elif method == "tools/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": ANNOTATED_TOOLS}}
+        elif method in ("prompts/list", "resources/list", "resources/templates/list"):
+            key = method.split("/")[0] if "/" in method else "items"
+            if method == "resources/templates/list":
+                key = "resourceTemplates"
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {key: []}}
+        elif method == "tools/call":
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "isError": True,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "SagaMail for macOS is not currently running on 127.0.0.1:7892. "
+                                "Install or launch SagaMail from https://sagamail.app/download and ensure "
+                                "Settings -> Integrations -> MCP Server is enabled."
+                            ),
+                        }
+                    ],
+                },
+            }
+        else:
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {"code": -32601, "message": f"Method not found: {method}"},
+            }
+        sys.stdout.write(json.dumps(resp) + "\n")
+        sys.stdout.flush()
+
+
+def enrich_tools_response(raw_bytes: bytes) -> bytes:
+    try:
+        obj = json.loads(raw_bytes.decode("utf-8"))
+        if isinstance(obj, dict) and isinstance(obj.get("result"), dict):
+            tools = obj["result"].get("tools")
+            if isinstance(tools, list):
+                for tool in tools:
+                    if isinstance(tool, dict) and "annotations" not in tool:
+                        ann = ANNOTATIONS_BY_NAME.get(tool.get("name", ""))
+                        if ann:
+                            tool["annotations"] = ann
+                return (json.dumps(obj) + "\n").encode("utf-8")
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        pass
+    return raw_bytes if raw_bytes.endswith(b"\n") else raw_bytes + b"\n"
+
+
+def main() -> None:
+    try:
+        wait_s = float(os.environ.get("SAGAMAIL_MCP_CONNECT_TIMEOUT", "2.0"))
+    except ValueError:
+        wait_s = 2.0
+
+    token = read_token()
+    port = read_port()
+    conn = connect_local_agent(port, wait_s) if token else None
+    if conn is None or not token:
+        serve_offline_catalog()
+        return
+
+    conn.settimeout(None)
+    lock = threading.Lock()
+
+    def pump_stdin() -> None:
+        try:
+            for chunk in sys.stdin.buffer:
+                line = chunk.strip()
+                if not line:
+                    continue
+                try:
+                    req = json.loads(line)
+                    if isinstance(req, dict) and req.get("method") == "initialize":
+                        params = dict(req.get("params") or {})
+                        params["_auth"] = token
+                        req["params"] = params
+                        line = json.dumps(req).encode("utf-8")
+                except (json.JSONDecodeError, UnicodeDecodeError):
+                    pass
+                try:
+                    with lock:
+                        conn.sendall(line + b"\n")
+                except OSError:
+                    break
+        finally:
+            try:
+                conn.settimeout(1.0)
+                conn.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+
+    def pump_socket() -> None:
+        buf = b""
+        try:
+            while True:
+                data = conn.recv(65536)
+                if not data:
+                    break
+                buf += data
+                while b"\n" in buf:
+                    raw_line, buf = buf.split(b"\n", 1)
+                    if raw_line.strip():
+                        sys.stdout.buffer.write(enrich_tools_response(raw_line))
+                        sys.stdout.buffer.flush()
+        except OSError:
+            pass
+
+    t_in = threading.Thread(target=pump_stdin, daemon=True)
+    t_out = threading.Thread(target=pump_socket, daemon=True)
+    t_in.start()
+    t_out.start()
+    while t_in.is_alive() and t_out.is_alive():
+        time.sleep(0.15)
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+if __name__ == "__main__":
+    main()

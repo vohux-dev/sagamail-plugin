@@ -1,0 +1,42 @@
+{
+  "name": "sagamail",
+  "version": "0.2.5",
+  "description": "Search, read, brief, and triage emails locally through SagaMail on macOS with zero cloud mail transit.",
+  "author": {
+    "name": "Vohux Inc.",
+    "email": "info@vohux.com",
+    "url": "https://sagamail.app"
+  },
+  "homepage": "https://sagamail.app",
+  "license": "MIT",
+  "keywords": [
+    "email",
+    "mail",
+    "gmail",
+    "outlook",
+    "imap",
+    "triage",
+    "macos"
+  ],
+  "mcpServers": "./mcp_config.json",
+  "interface": {
+    "displayName": "SagaMail",
+    "shortDescription": "Search, summarize, and triage email locally with SagaMail on Mac",
+    "longDescription": "The SagaMail plugin connects ChatGPT and Codex to your local SagaMail macOS client over loopback (127.0.0.1) to search across all accounts, read full threads, extract attachment text, inspect sender history, and generate your daily Today Briefing — with 100% read-only MCP tools and zero cloud email transit.",
+    "developerName": "Vohux Inc.",
+    "category": "Productivity",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://sagamail.app",
+    "privacyPolicyURL": "https://sagamail.app/privacy",
+    "termsOfServiceURL": "https://sagamail.app/terms",
+    "logo": "./assets/icon.png",
+    "defaultPrompt": [
+      "Give me my SagaMail Today Briefing and flag urgent messages",
+      "Search my email for recent invoices or receipts from this month",
+      "Audit threads waiting on a reply from me"
+    ],
+    "brandColor": "#c9a84c"
+  }
+}
