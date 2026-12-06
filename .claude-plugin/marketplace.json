@@ -6,14 +6,14 @@
   },
   "metadata": {
     "description": "Official SagaMail macOS email intelligence plugin for Claude Code and Claude Cowork.",
-    "version": "0.2.5"
+    "version": "0.3.0"
   },
   "plugins": [
     {
       "name": "sagamail",
       "source": "./plugins/sagamail",
       "description": "Local-first macOS email search, thread context, Today Briefing, attachment extraction, and draft-first triage via SagaMail.",
-      "version": "0.2.5",
+      "version": "0.3.0",
       "author": {
         "name": "Vohux Inc.",
         "email": "info@vohux.com",

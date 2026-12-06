@@ -365,6 +365,86 @@ ANNOTATED_TOOLS: list[dict] = json.loads(r"""[
       "type": "object"
     },
     "name": "get_context"
+  },
+  {
+    "annotations": {
+      "title": "Get Waiting for Reply",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "List unanswered sent threads and active Watch-for-Reply reminders",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Optional account ID filter",
+          "type": "string"
+        },
+        "days": {
+          "description": "Lookback window in days (default 14)",
+          "type": "integer"
+        },
+        "limit": {
+          "description": "Max results (default 30)",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "get_waiting_for_reply"
+  },
+  {
+    "annotations": {
+      "title": "Extract Receipts",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Extract structured receipts and invoices (vendor, amount, currency, category, order number)",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Optional account ID filter",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max messages to scan (default 100)",
+          "type": "integer"
+        },
+        "query": {
+          "description": "Optional search query (e.g. 'Stripe' or 'invoice')",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "extract_receipts"
+  },
+  {
+    "annotations": {
+      "title": "List Calendar Invites",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Extract upcoming calendar invites and meeting times from recent emails",
+    "inputSchema": {
+      "properties": {
+        "account": {
+          "description": "Optional account ID filter",
+          "type": "string"
+        },
+        "limit": {
+          "description": "Max messages to inspect (default 50)",
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_calendar_invites"
   }
 ]""")
 ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
@@ -448,7 +528,7 @@ def serve_offline_catalog() -> None:
                 "result": {
                     "protocolVersion": proto,
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "sagamail", "version": "0.2.5"},
+                    "serverInfo": {"name": "sagamail", "version": "0.3.0"},
                 },
             }
         elif method == "ping":
