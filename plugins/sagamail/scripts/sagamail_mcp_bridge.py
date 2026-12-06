@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7892
@@ -32,425 +33,312 @@ TOKEN_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp
 KEYCHAIN_SERVICE = "com.sagamail.keychain"
 KEYCHAIN_ACCOUNT = "com.sagamail.keychain.mcp.socket_bearer_token"
 
-ANNOTATED_TOOLS: list[dict] = json.loads(r"""[
-  {
-    "annotations": {
-      "title": "Search Emails",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Search emails across accounts by query string",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Account ID filter",
-          "type": "string"
+ANNOTATED_TOOLS: list[dict[str, Any]] = [
+    {
+        "annotations": {
+            "title": "Search Emails",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "folder": {
-          "description": "Folder/label filter",
-          "type": "string"
+        "description": "Search emails across accounts by query string",
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Account ID filter", "type": "string"},
+                "folder": {"description": "Folder/label filter", "type": "string"},
+                "limit": {"description": "Max results (default 20)", "type": "integer"},
+                "query": {"description": "Search query", "type": "string"},
+            },
+            "required": ["query"],
+            "type": "object",
         },
-        "limit": {
-          "description": "Max results (default 20)",
-          "type": "integer"
+        "name": "search_emails",
+    },
+    {
+        "annotations": {
+            "title": "Read Email",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "query": {
-          "description": "Search query",
-          "type": "string"
-        }
-      },
-      "required": [
-        "query"
-      ],
-      "type": "object"
-    },
-    "name": "search_emails"
-  },
-  {
-    "annotations": {
-      "title": "Read Email",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Read full email content by message ID",
-    "inputSchema": {
-      "properties": {
-        "id": {
-          "description": "Message ID",
-          "type": "string"
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    },
-    "name": "read_email"
-  },
-  {
-    "annotations": {
-      "title": "Get Unread",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Get unread message counts per account",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Specific account ID",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "get_unread"
-  },
-  {
-    "annotations": {
-      "title": "List Accounts",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List all configured email accounts",
-    "inputSchema": {
-      "type": "object"
-    },
-    "name": "list_accounts"
-  },
-  {
-    "annotations": {
-      "title": "Get Thread",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Get all messages in an email thread",
-    "inputSchema": {
-      "properties": {
-        "threadID": {
-          "description": "Thread ID",
-          "type": "string"
-        }
-      },
-      "required": [
-        "threadID"
-      ],
-      "type": "object"
-    },
-    "name": "get_thread"
-  },
-  {
-    "annotations": {
-      "title": "List Labels",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List all mail labels",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Account ID",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "list_labels"
-  },
-  {
-    "annotations": {
-      "title": "Get Contacts",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List contacts by message frequency",
-    "inputSchema": {
-      "properties": {
-        "query": {
-          "description": "Search query",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "get_contacts"
-  },
-  {
-    "annotations": {
-      "title": "Get Subscriptions",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List active email subscriptions",
-    "inputSchema": {
-      "type": "object"
-    },
-    "name": "get_subscriptions"
-  },
-  {
-    "annotations": {
-      "title": "Analytics",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Get email analytics summary",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "type": "string"
+        "description": "Read full email content by message ID",
+        "inputSchema": {
+            "properties": {"id": {"description": "Message ID", "type": "string"}},
+            "required": ["id"],
+            "type": "object",
         },
-        "days": {
-          "description": "Lookback days (default 30)",
-          "type": "integer"
-        }
-      },
-      "type": "object"
+        "name": "read_email",
     },
-    "name": "sagamail_analytics"
-  },
-  {
-    "annotations": {
-      "title": "Bundle List",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List message bundles with counts",
-    "inputSchema": {
-      "type": "object"
-    },
-    "name": "sagamail_bundle_list"
-  },
-  {
-    "annotations": {
-      "title": "List Drafts",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List drafts with previews",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Optional account ID",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "list_drafts"
-  },
-  {
-    "annotations": {
-      "title": "Read Draft",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Read full draft content by draft ID",
-    "inputSchema": {
-      "properties": {
-        "draftID": {
-          "description": "Draft ID",
-          "type": "string"
-        }
-      },
-      "required": [
-        "draftID"
-      ],
-      "type": "object"
-    },
-    "name": "read_draft"
-  },
-  {
-    "annotations": {
-      "title": "Get Today Briefing",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Fetch today's structured TodayBriefing (needsYou, schedule, waiting, fyi)",
-    "inputSchema": {
-      "type": "object"
-    },
-    "name": "get_today_briefing"
-  },
-  {
-    "annotations": {
-      "title": "Get Attachment Text",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Extract fenced plain text locally from a PDF, DOCX, RTF, or text attachment",
-    "inputSchema": {
-      "properties": {
-        "attachmentID": {
-          "type": "string"
+    {
+        "annotations": {
+            "title": "Get Unread",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "messageID": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "messageID",
-        "attachmentID"
-      ],
-      "type": "object"
-    },
-    "name": "get_attachment_text"
-  },
-  {
-    "annotations": {
-      "title": "List Agent Actions",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Read recent MCP tool audit log entries",
-    "inputSchema": {
-      "properties": {
-        "limit": {
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "name": "list_agent_actions"
-  },
-  {
-    "annotations": {
-      "title": "Get Context",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Read Context Brain profiles and resolved variables for recipients and account",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Optional account ID",
-          "type": "string"
+        "description": "Get unread message counts per account",
+        "inputSchema": {
+            "properties": {"account": {"description": "Specific account ID", "type": "string"}},
+            "type": "object",
         },
-        "recipients": {
-          "items": {
-            "type": "string"
-          },
-          "type": "array"
-        }
-      },
-      "type": "object"
+        "name": "get_unread",
     },
-    "name": "get_context"
-  },
-  {
-    "annotations": {
-      "title": "Get Waiting for Reply",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "List unanswered sent threads and active Watch-for-Reply reminders",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Optional account ID filter",
-          "type": "string"
+    {
+        "annotations": {
+            "title": "List Accounts",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "days": {
-          "description": "Lookback window in days (default 14)",
-          "type": "integer"
+        "description": "List all configured email accounts",
+        "inputSchema": {"type": "object"},
+        "name": "list_accounts",
+    },
+    {
+        "annotations": {
+            "title": "Get Thread",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "limit": {
-          "description": "Max results (default 30)",
-          "type": "integer"
-        }
-      },
-      "type": "object"
-    },
-    "name": "get_waiting_for_reply"
-  },
-  {
-    "annotations": {
-      "title": "Extract Receipts",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": (
-      "Extract structured receipts and invoices "
-      "(vendor, amount, currency, category, order number)"
-    ),
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Optional account ID filter",
-          "type": "string"
+        "description": "Get all messages in an email thread",
+        "inputSchema": {
+            "properties": {"threadID": {"description": "Thread ID", "type": "string"}},
+            "required": ["threadID"],
+            "type": "object",
         },
-        "limit": {
-          "description": "Max messages to scan (default 100)",
-          "type": "integer"
+        "name": "get_thread",
+    },
+    {
+        "annotations": {
+            "title": "List Labels",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
         },
-        "query": {
-          "description": "Optional search query (e.g. 'Stripe' or 'invoice')",
-          "type": "string"
-        }
-      },
-      "type": "object"
-    },
-    "name": "extract_receipts"
-  },
-  {
-    "annotations": {
-      "title": "List Calendar Invites",
-      "readOnlyHint": true,
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    },
-    "description": "Extract upcoming calendar invites and meeting times from recent emails",
-    "inputSchema": {
-      "properties": {
-        "account": {
-          "description": "Optional account ID filter",
-          "type": "string"
+        "description": "List all mail labels",
+        "inputSchema": {
+            "properties": {"account": {"description": "Account ID", "type": "string"}},
+            "type": "object",
         },
-        "limit": {
-          "description": "Max messages to inspect (default 50)",
-          "type": "integer"
-        }
-      },
-      "type": "object"
+        "name": "list_labels",
     },
-    "name": "list_calendar_invites"
-  }
-]""")
+    {
+        "annotations": {
+            "title": "Get Contacts",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "List contacts by message frequency",
+        "inputSchema": {
+            "properties": {"query": {"description": "Search query", "type": "string"}},
+            "type": "object",
+        },
+        "name": "get_contacts",
+    },
+    {
+        "annotations": {
+            "title": "Get Subscriptions",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "List active email subscriptions",
+        "inputSchema": {"type": "object"},
+        "name": "get_subscriptions",
+    },
+    {
+        "annotations": {
+            "title": "Analytics",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Get email analytics summary",
+        "inputSchema": {
+            "properties": {
+                "account": {"type": "string"},
+                "days": {"description": "Lookback days (default 30)", "type": "integer"},
+            },
+            "type": "object",
+        },
+        "name": "sagamail_analytics",
+    },
+    {
+        "annotations": {
+            "title": "Bundle List",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "List message bundles with counts",
+        "inputSchema": {"type": "object"},
+        "name": "sagamail_bundle_list",
+    },
+    {
+        "annotations": {
+            "title": "List Drafts",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "List drafts with previews",
+        "inputSchema": {
+            "properties": {"account": {"description": "Optional account ID", "type": "string"}},
+            "type": "object",
+        },
+        "name": "list_drafts",
+    },
+    {
+        "annotations": {
+            "title": "Read Draft",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Read full draft content by draft ID",
+        "inputSchema": {
+            "properties": {"draftID": {"description": "Draft ID", "type": "string"}},
+            "required": ["draftID"],
+            "type": "object",
+        },
+        "name": "read_draft",
+    },
+    {
+        "annotations": {
+            "title": "Get Today Briefing",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Fetch today's structured TodayBriefing (needsYou, schedule, waiting, fyi)",
+        "inputSchema": {"type": "object"},
+        "name": "get_today_briefing",
+    },
+    {
+        "annotations": {
+            "title": "Get Attachment Text",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Extract fenced plain text locally from a PDF, DOCX, RTF, or text attachment"
+        ),
+        "inputSchema": {
+            "properties": {"attachmentID": {"type": "string"}, "messageID": {"type": "string"}},
+            "required": ["messageID", "attachmentID"],
+            "type": "object",
+        },
+        "name": "get_attachment_text",
+    },
+    {
+        "annotations": {
+            "title": "List Agent Actions",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Read recent MCP tool audit log entries",
+        "inputSchema": {"properties": {"limit": {"type": "integer"}}, "type": "object"},
+        "name": "list_agent_actions",
+    },
+    {
+        "annotations": {
+            "title": "Get Context",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Read Context Brain profiles and resolved variables for recipients and "
+        "account",
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID", "type": "string"},
+                "recipients": {"items": {"type": "string"}, "type": "array"},
+            },
+            "type": "object",
+        },
+        "name": "get_context",
+    },
+    {
+        "annotations": {
+            "title": "Get Waiting for Reply",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "List unanswered sent threads and active Watch-for-Reply reminders",
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "days": {"description": "Lookback window in days (default 14)", "type": "integer"},
+                "limit": {"description": "Max results (default 30)", "type": "integer"},
+            },
+            "type": "object",
+        },
+        "name": "get_waiting_for_reply",
+    },
+    {
+        "annotations": {
+            "title": "Extract Receipts",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Extract structured receipts and invoices (vendor, amount, currency, "
+        "category, order number)",
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "limit": {"description": "Max messages to scan (default 100)", "type": "integer"},
+                "query": {
+                    "description": "Optional search query (e.g. 'Stripe' or 'invoice')",
+                    "type": "string",
+                },
+            },
+            "type": "object",
+        },
+        "name": "extract_receipts",
+    },
+    {
+        "annotations": {
+            "title": "List Calendar Invites",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": "Extract upcoming calendar invites and meeting times from recent emails",
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "limit": {"description": "Max messages to inspect (default 50)", "type": "integer"},
+            },
+            "type": "object",
+        },
+        "name": "list_calendar_invites",
+    },
+]
 ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
 
 
