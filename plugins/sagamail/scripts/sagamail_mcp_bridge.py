@@ -7,7 +7,8 @@ local SagaMail macOS agent socket at 127.0.0.1:7892.
 
 Privacy & CASA Guarantee:
 - Connects exclusively to 127.0.0.1 (loopback) on your Mac.
-- Zero email bodies, headers, attachments, or tokens ever transit Vohux or third-party cloud servers.
+- Zero email bodies, headers, attachments, or tokens ever transit Vohux or third-party
+  cloud servers.
 - When SagaMail.app is not running (e.g. during headless marketplace validation),
   `initialize`, `ping`, and `tools/list` remain available with full MCP safety annotations
   (`readOnlyHint: true`, `destructiveHint: false`, `openWorldHint: false`).
@@ -402,7 +403,10 @@ ANNOTATED_TOOLS: list[dict] = json.loads(r"""[
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "description": "Extract structured receipts and invoices (vendor, amount, currency, category, order number)",
+    "description": (
+      "Extract structured receipts and invoices "
+      "(vendor, amount, currency, category, order number)"
+    ),
     "inputSchema": {
       "properties": {
         "account": {
@@ -551,8 +555,8 @@ def serve_offline_catalog() -> None:
                             "type": "text",
                             "text": (
                                 "SagaMail for macOS is not currently running on 127.0.0.1:7892. "
-                                "Install or launch SagaMail from https://sagamail.app/download and ensure "
-                                "Settings -> Integrations -> MCP Server is enabled."
+                                "Install or launch SagaMail from https://sagamail.app/download "
+                                "and ensure Settings -> Integrations -> MCP Server is enabled."
                             ),
                         }
                     ],
