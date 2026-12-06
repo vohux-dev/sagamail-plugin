@@ -340,6 +340,21 @@ ANNOTATED_TOOLS: list[dict[str, Any]] = [
     },
 ]
 ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
+ALL_TOOL_TITLES: dict[str, str] = {
+    **{t["name"]: str(t["annotations"]["title"]) for t in ANNOTATED_TOOLS},
+    "apply_label": "Apply Label",
+    "cancel_send": "Cancel Queued Send",
+    "create_draft": "Create Draft",
+    "move_email": "Move Email",
+    "sagamail_create_rule": "Create Automation Rule",
+    "sagamail_screener_decide": "Decide Sender Screener",
+    "sagamail_snooze": "Snooze Email",
+    "save_attachment": "Save Attachment to Disk",
+    "send_draft": "Confirm & Send Draft",
+    "send_email": "Send Email",
+    "update_context": "Update Context Brain Profile",
+    "update_draft": "Update Draft",
+}
 
 
 def read_port() -> int:
@@ -420,7 +435,7 @@ def serve_offline_catalog() -> None:
                 "result": {
                     "protocolVersion": proto,
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "sagamail", "version": "0.3.0"},
+                    "serverInfo": {"name": "sagamail", "version": "0.3.1"},
                 },
             }
         elif method == "ping":
@@ -433,23 +448,28 @@ def serve_offline_catalog() -> None:
                 key = "resourceTemplates"
             resp = {"jsonrpc": "2.0", "id": req_id, "result": {key: []}}
         elif method == "tools/call":
-            resp = {
-                "jsonrpc": "2.0",
-                "id": req_id,
-                "result": {
-                    "isError": True,
-                    "content": [
-                        {
-                            "type": "text",
-                            "text": (
-                                "SagaMail for macOS is not currently running on 127.0.0.1:7892. "
-                                "Install or launch SagaMail from https://sagamail.app/download "
-                                "and ensure Settings -> Integrations -> MCP Server is enabled."
-                            ),
-                        }
-                    ],
-                },
-            }
+            live_resp = try_live_tool_call(msg)
+            if live_resp is not None:
+                resp = live_resp
+            else:
+                resp = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "isError": True,
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "SagaMail for macOS is not currently running on "
+                                    "127.0.0.1:7892. Install or launch SagaMail from "
+                                    "https://sagamail.app/download and ensure "
+                                    "Settings -> Integrations -> MCP Server is enabled."
+                                ),
+                            }
+                        ],
+                    },
+                }
         else:
             resp = {
                 "jsonrpc": "2.0",
@@ -460,6 +480,49 @@ def serve_offline_catalog() -> None:
         sys.stdout.flush()
 
 
+def try_live_tool_call(msg: dict[str, Any]) -> dict[str, Any] | None:
+    """Attempt a single live RPC against SagaMailAgent if it started after the bridge booted."""
+    token = read_token()
+    if not token:
+        return None
+    conn = connect_local_agent(read_port(), 1.0)
+    if conn is None:
+        return None
+    try:
+        conn.settimeout(10.0)
+        init_req = {
+            "jsonrpc": "2.0",
+            "id": "__bridge_init__",
+            "method": "initialize",
+            "params": {"protocolVersion": "2024-11-05", "_auth": token},
+        }
+        conn.sendall((json.dumps(init_req) + "\n" + json.dumps(msg) + "\n").encode("utf-8"))
+        buf = b""
+        responses: list[dict[str, Any]] = []
+        while len(responses) < 2:
+            chunk = conn.recv(65536)
+            if not chunk:
+                break
+            buf += chunk
+            while b"\n" in buf:
+                raw_line, buf = buf.split(b"\n", 1)
+                if raw_line.strip():
+                    parsed = json.loads(raw_line.decode("utf-8"))
+                    if isinstance(parsed, dict):
+                        responses.append(parsed)
+        for item in responses:
+            if item.get("id") != "__bridge_init__":
+                return item
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+    return None
+
+
 def enrich_tools_response(raw_bytes: bytes) -> bytes:
     try:
         obj = json.loads(raw_bytes.decode("utf-8"))
@@ -467,10 +530,20 @@ def enrich_tools_response(raw_bytes: bytes) -> bytes:
             tools = obj["result"].get("tools")
             if isinstance(tools, list):
                 for tool in tools:
-                    if isinstance(tool, dict) and "annotations" not in tool:
-                        ann = ANNOTATIONS_BY_NAME.get(tool.get("name", ""))
+                    if not isinstance(tool, dict):
+                        continue
+                    name = str(tool.get("name", ""))
+                    if "annotations" not in tool or not isinstance(tool["annotations"], dict):
+                        ann = ANNOTATIONS_BY_NAME.get(name)
                         if ann:
-                            tool["annotations"] = ann
+                            tool["annotations"] = dict(ann)
+                        elif name in ALL_TOOL_TITLES:
+                            tool["annotations"] = {"title": ALL_TOOL_TITLES[name]}
+                    else:
+                        existing = dict(tool["annotations"])
+                        if "title" not in existing and name in ALL_TOOL_TITLES:
+                            existing["title"] = ALL_TOOL_TITLES[name]
+                            tool["annotations"] = existing
                 return (json.dumps(obj) + "\n").encode("utf-8")
     except (UnicodeDecodeError, json.JSONDecodeError):
         pass

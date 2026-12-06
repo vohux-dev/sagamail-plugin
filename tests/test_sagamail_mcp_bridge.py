@@ -62,20 +62,36 @@ def test_offline_catalog_serves_initialize_ping_and_tools_list(monkeypatch) -> N
 
     responses = [json.loads(line) for line in out_buf.getvalue().splitlines() if line.strip()]
     assert len(responses) == 3
-    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.3.0"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.3.1"}
     assert responses[1]["result"] == {}
     assert len(responses[2]["result"]["tools"]) == 19
+    assert len(bridge.ALL_TOOL_TITLES) == 31
 
 
 def test_enrich_tools_response_attaches_annotations() -> None:
     bridge = _load_bridge()
     raw = json.dumps(
-        {"jsonrpc": "2.0", "id": 9, "result": {"tools": [{"name": "extract_receipts"}]}}
+        {
+            "jsonrpc": "2.0",
+            "id": 9,
+            "result": {
+                "tools": [
+                    {"name": "extract_receipts"},
+                    {
+                        "name": "create_draft",
+                        "annotations": {"readOnlyHint": False, "destructiveHint": False},
+                    },
+                ]
+            },
+        }
     ).encode("utf-8")
     enriched = json.loads(bridge.enrich_tools_response(raw).decode("utf-8"))
-    ann = enriched["result"]["tools"][0]["annotations"]
-    assert ann["title"] == "Extract Receipts"
-    assert ann["readOnlyHint"] is True
+    ann0 = enriched["result"]["tools"][0]["annotations"]
+    assert ann0["title"] == "Extract Receipts"
+    assert ann0["readOnlyHint"] is True
+    ann1 = enriched["result"]["tools"][1]["annotations"]
+    assert ann1["title"] == "Create Draft"
+    assert ann1["readOnlyHint"] is False
 
 
 def test_bridge_subprocess_offline_handshake() -> None:

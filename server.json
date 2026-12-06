@@ -3,7 +3,7 @@
   "name": "app.sagamail/sagamail",
   "title": "SagaMail",
   "description": "Local-first macOS email search, Today Briefing, attachment text, and triage via SagaMail.",
-  "version": "0.2.5",
+  "version": "0.3.1",
   "websiteUrl": "https://sagamail.app",
   "repository": {
     "url": "https://github.com/vohux-dev/sagamail-plugin",
