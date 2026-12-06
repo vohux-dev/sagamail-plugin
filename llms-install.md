@@ -30,4 +30,4 @@ SagaMail MCP Server (`app.sagamail/sagamail`) is a zero-dependency Python 3 stdi
      }
    }
    ```
-4. Verify the server starts cleanly and exposes all 16 read-only tools (`search_emails`, `read_email`, `get_thread`, `get_unread`, `list_accounts`, `list_labels`, `get_contacts`, `get_subscriptions`, `sagamail_analytics`, `sagamail_bundle_list`, `list_drafts`, `read_draft`, `get_today_briefing`, `get_attachment_text`, `list_agent_actions`, `get_context`).
+4. Verify the server starts cleanly and exposes all 19 read-only tools (`search_emails`, `read_email`, `get_thread`, `get_unread`, `list_accounts`, `list_labels`, `get_contacts`, `get_subscriptions`, `sagamail_analytics`, `sagamail_bundle_list`, `list_drafts`, `read_draft`, `get_today_briefing`, `get_attachment_text`, `list_agent_actions`, `get_context`, `get_waiting_for_reply`, `extract_receipts`, `list_calendar_invites`).

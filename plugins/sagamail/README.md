@@ -6,7 +6,7 @@
 Official multi-platform AI agent plugin and Model Context Protocol (MCP) bridge for **[SagaMail for macOS](https://sagamail.app)** (*"Every account. One command."*).
 
 - **MCP Registry Name:** `mcp-name: app.sagamail/sagamail`
-- **16 Read-Only Local MCP Tools:** `search_emails`, `read_email`, `get_thread`, `get_unread`, `list_accounts`, `list_labels`, `get_contacts`, `get_subscriptions`, `sagamail_analytics`, `sagamail_bundle_list`, `list_drafts`, `read_draft`, `get_today_briefing`, `get_attachment_text`, `list_agent_actions`, `get_context`
+- **19 Read-Only Local MCP Tools (31 Total):** `search_emails`, `read_email`, `get_thread`, `get_unread`, `list_accounts`, `list_labels`, `get_contacts`, `get_subscriptions`, `sagamail_analytics`, `sagamail_bundle_list`, `list_drafts`, `read_draft`, `get_today_briefing`, `get_attachment_text`, `list_agent_actions`, `get_context`, `get_waiting_for_reply`, `extract_receipts`, `list_calendar_invites` (plus 12 draft/organize/confirm-send tools including `save_attachment`, `create_draft`, and `send_draft` when unlocked in **Settings → Integrations → Permission profile**)
 - **3 Bundled Agent Skills:** `inbox-triage`, `draft-reply`, `followup-audit`
 - **Zero Cloud Mail Transit (CASA-Aligned):** Connects exclusively to `127.0.0.1:7892` on your Mac. No email content or OAuth tokens ever transit Vohux servers.
 
@@ -61,6 +61,6 @@ Add `sagamail` to your `mcpServers` config (or click **Install** inside **SagaMa
 ## Glama MCP Server Listing & Online Inspector
 
 Explore the **[SagaMail MCP server listing on Glama](https://glama.ai/mcp/servers/vohux-dev/sagamail-plugin)** where you can:
-- Browse all 16 read-only email intelligence tools, schemas, and safety annotations, and check its quality score.
+- Browse all 19 default read-only email intelligence tools (31 total), schemas, and safety annotations, and check its quality score.
 - Test the server schema online using the **[Glama MCP Inspector](https://glama.ai/mcp/inspector)**.
 
