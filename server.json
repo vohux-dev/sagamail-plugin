@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/vohux-dev/sagamail-plugin/releases/download/v0.2.5/sagamail-0.2.5.mcpb",
-      "fileSha256": "ee7f88e9fc201c8d900552561c1357ffda2857dedd49ac5f19d79e2c673c535b",
+      "identifier": "https://github.com/vohux-dev/sagamail-plugin/releases/download/v0.3.1/sagamail-0.3.1.mcpb",
+      "fileSha256": "2368a4398a9967b536b39066d2109ae9f5dc67dfa2d73d0bfef13b31821d08bc",
       "transport": {
         "type": "stdio"
       }
