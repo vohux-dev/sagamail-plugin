@@ -27,7 +27,9 @@ from typing import Any
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7892
+SERVER_VERSION = "0.5.0"
 JSONRPC_METHOD_NOT_FOUND = -32601  # gapwatch: canonical JSON-RPC 2.0 Method Not Found code
+JSONRPC_INVALID_PARAMS = -32602  # gapwatch: canonical JSON-RPC 2.0 Invalid Params code
 RECV_CHUNK_BYTES = 65536
 PORT_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-port"
 TOKEN_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-token"
@@ -422,6 +424,186 @@ ALL_TOOL_TITLES: dict[str, str] = {
     "update_draft": "Update Draft",
 }
 
+DEFAULT_CAPABILITIES: dict[str, Any] = {
+    "tools": {"listChanged": False},
+    "resources": {"subscribe": False, "listChanged": False},
+    "prompts": {"listChanged": False},
+}
+
+MCP_RESOURCES: list[dict[str, Any]] = [
+    {
+        "uri": "sagamail://briefing/today",
+        "name": "Today Briefing",
+        "description": (
+            "Structured daily briefing across all accounts (needsYou, schedule, waiting, fyi)"
+        ),
+        "mimeType": "application/json",
+    },
+    {
+        "uri": "sagamail://compliance/status",
+        "name": "PHIPA/HIPAA Compliance Status",
+        "description": (
+            "Zero-PHI compliance readiness score, Zero-Relay Locked accounts, and "
+            "tamper-evident audit hash chain status"
+        ),
+        "mimeType": "application/json",
+    },
+]
+
+MCP_RESOURCE_TEMPLATES: list[dict[str, Any]] = [
+    {
+        "uriTemplate": "sagamail://thread/{threadID}",
+        "name": "Email Thread Transcript",
+        "description": "Chronological messages in an email thread by threadID",
+        "mimeType": "application/json",
+    },
+    {
+        "uriTemplate": "sagamail://dossier/{email}",
+        "name": "Contact VIP Dossier",
+        "description": (
+            "VIP score (0-100), median response latency, open commitments, and Context Brain "
+            "guardrails for an email address"
+        ),
+        "mimeType": "application/json",
+    },
+]
+
+MCP_PROMPTS: list[dict[str, Any]] = [
+    {
+        "name": "inbox-zero-sweep",
+        "description": (
+            "Triage unread Focus/Feed/Noise messages using Today Briefing without destructive "
+            "mutations or auto-sending"
+        ),
+        "arguments": [
+            {
+                "name": "account",
+                "description": "Optional account ID or email filter",
+                "required": False,
+            },
+            {
+                "name": "max_items",
+                "description": "Maximum priority items to summarize (default 15)",
+                "required": False,
+            },
+        ],
+    },
+    {
+        "name": "followup-audit",
+        "description": (
+            "Surface unanswered Sent threads and overdue commitments, then stage draft-only "
+            "follow-ups for human review"
+        ),
+        "arguments": [
+            {
+                "name": "days",
+                "description": "Lookback window in days (default 14)",
+                "required": False,
+            },
+            {
+                "name": "account",
+                "description": "Optional account ID filter",
+                "required": False,
+            },
+        ],
+    },
+    {
+        "name": "clinic-phi-audit",
+        "description": (
+            "Verify PHIPA/HIPAA posture, tamper-evident audit hash chain integrity, and "
+            "Zero-Relay account locks without exposing PHI"
+        ),
+        "arguments": [
+            {
+                "name": "account",
+                "description": "Optional clinic account ID to verify",
+                "required": False,
+            },
+        ],
+    },
+]
+
+
+def build_prompt_response(req_id: Any, params: dict[str, Any] | None) -> dict[str, Any]:
+    data = params if isinstance(params, dict) else {}
+    name = str(data.get("name") or "").strip()
+    raw_args = data.get("arguments")
+    args = raw_args if isinstance(raw_args, dict) else {}
+    if name == "inbox-zero-sweep":
+        acct = str(args.get("account") or "all accounts")
+        cap = str(args.get("max_items") or "15")
+        text = (
+            f"Run a non-destructive Inbox Zero triage sweep across {acct} (top {cap} items).\n"
+            "1. Read resource `sagamail://briefing/today` (or call `get_today_briefing` and "
+            "`get_unread`).\n"
+            "2. Group actionable threads into Needs Reply Today, Schedule/Calendar, Waiting on "
+            "Others, and Bulk/Newsletter.\n"
+            "3. Never send outbound email without explicit user confirmation; stage drafts only "
+            "via `create_draft` when requested."
+        )
+        desc = MCP_PROMPTS[0]["description"]
+    elif name == "followup-audit":
+        days = str(args.get("days") or "14")
+        acct = str(args.get("account") or "all accounts")
+        text = (
+            f"Audit unanswered Sent threads over the last {days} days across {acct}.\n"
+            "1. Call `get_waiting_for_reply` with days="
+            f"{days} and inspect top contacts via `get_contact_dossier`.\n"
+            "2. Rank pending threads by VIP score and overdue commitments.\n"
+            "3. Propose concise follow-up drafts (never auto-send)."
+        )
+        desc = MCP_PROMPTS[1]["description"]
+    elif name == "clinic-phi-audit":
+        acct = str(args.get("account") or "all configured clinic accounts")
+        text = (
+            f"Run a zero-PHI PHIPA/HIPAA readiness check for {acct}.\n"
+            "1. Read `sagamail://compliance/status` (or call `get_compliance_status`) and "
+            "`list_agent_actions`.\n"
+            "2. Confirm `auditChainIntact` is true, verify Zero-Relay Locked accounts, and report "
+            "30-day PHI cloud-egress block counts.\n"
+            "3. Never paste raw patient names, health card numbers, or clinical prose into output."
+        )
+        desc = MCP_PROMPTS[2]["description"]
+    else:
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "error": {
+                "code": JSONRPC_INVALID_PARAMS,
+                "message": f"Unknown prompt name: {name}",
+            },
+        }
+    return {
+        "jsonrpc": "2.0",
+        "id": req_id,
+        "result": {
+            "description": desc,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": {"type": "text", "text": text},
+                }
+            ],
+        },
+    }
+
+
+def resolve_resource_tool_mapping(uri: str) -> tuple[str, dict[str, Any]] | None:
+    clean = uri.strip()
+    if clean == "sagamail://briefing/today":
+        return ("get_today_briefing", {})
+    if clean == "sagamail://compliance/status":
+        return ("get_compliance_status", {})
+    if clean.startswith("sagamail://thread/"):
+        tid = clean.removeprefix("sagamail://thread/").strip("/")
+        if tid:
+            return ("get_thread", {"threadID": tid})
+    if clean.startswith("sagamail://dossier/"):
+        email = clean.removeprefix("sagamail://dossier/").strip("/")
+        if email:
+            return ("get_contact_dossier", {"email": email})
+    return None
+
 
 def read_port() -> int:
     try:
@@ -500,19 +682,64 @@ def serve_offline_catalog() -> None:
                 "id": req_id,
                 "result": {
                     "protocolVersion": proto,
-                    "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "sagamail", "version": "0.4.0"},
+                    "capabilities": DEFAULT_CAPABILITIES,
+                    "serverInfo": {"name": "sagamail", "version": SERVER_VERSION},
                 },
             }
         elif method == "ping":
             resp = {"jsonrpc": "2.0", "id": req_id, "result": {}}
         elif method == "tools/list":
             resp = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": ANNOTATED_TOOLS}}
-        elif method in ("prompts/list", "resources/list", "resources/templates/list"):
-            key = method.split("/")[0] if "/" in method else "items"
-            if method == "resources/templates/list":
-                key = "resourceTemplates"
-            resp = {"jsonrpc": "2.0", "id": req_id, "result": {key: []}}
+        elif method == "resources/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"resources": MCP_RESOURCES}}
+        elif method == "resources/templates/list":
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"resourceTemplates": MCP_RESOURCE_TEMPLATES},
+            }
+        elif method == "prompts/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": MCP_PROMPTS}}
+        elif method == "prompts/get":
+            raw_params = msg.get("params")
+            resp = build_prompt_response(
+                req_id, raw_params if isinstance(raw_params, dict) else None
+            )
+        elif method == "resources/read":
+            raw_params = msg.get("params")
+            uri = str((raw_params or {}).get("uri") or "") if isinstance(raw_params, dict) else ""
+            mapped = resolve_resource_tool_mapping(uri)
+            if mapped is None:
+                resp = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": JSONRPC_INVALID_PARAMS,
+                        "message": f"Unknown resource URI: {uri}",
+                    },
+                }
+            else:
+                resp = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "contents": [
+                            {
+                                "uri": uri,
+                                "mimeType": "application/json",
+                                "text": json.dumps(
+                                    {
+                                        "offline": True,
+                                        "message": (
+                                            "SagaMail for macOS is not currently running on "
+                                            "127.0.0.1:7892."
+                                        ),
+                                    }
+                                ),
+                            }
+                        ]
+                    },
+                }
         elif method == "tools/call":
             live_resp = try_live_tool_call(msg)
             if live_resp is not None:
@@ -596,7 +823,14 @@ def enrich_tools_response(raw_bytes: bytes) -> bytes:
     try:
         obj = json.loads(raw_bytes.decode("utf-8"))
         if isinstance(obj, dict) and isinstance(obj.get("result"), dict):
-            tools = obj["result"].get("tools")
+            result = obj["result"]
+            caps = result.get("capabilities")
+            if isinstance(caps, dict):
+                merged_caps = dict(DEFAULT_CAPABILITIES)
+                merged_caps.update(caps)
+                result["capabilities"] = merged_caps
+                return (json.dumps(obj) + "\n").encode("utf-8")
+            tools = result.get("tools")
             if isinstance(tools, list):
                 for tool in tools:
                     if not isinstance(tool, dict):
@@ -737,8 +971,8 @@ class LiveAgentSession:
                         "id": req_id,
                         "result": {
                             "protocolVersion": proto,
-                            "capabilities": {"tools": {"listChanged": False}},
-                            "serverInfo": {"name": "sagamail", "version": "0.4.0"},
+                            "capabilities": DEFAULT_CAPABILITIES,
+                            "serverInfo": {"name": "sagamail", "version": SERVER_VERSION},
                         },
                     }
                 )
@@ -747,7 +981,25 @@ class LiveAgentSession:
 
         live = self._send_and_receive(msg, is_init=False, expect_reply=expect_reply)
         if live is not None:
-            return live if expect_reply else None
+            if not expect_reply:
+                return None
+            if method in (
+                "resources/list",
+                "resources/templates/list",
+                "resources/read",
+                "prompts/list",
+                "prompts/get",
+            ):
+                try:
+                    parsed_live = json.loads(live.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    parsed_live = {}
+                err_obj = parsed_live.get("error") if isinstance(parsed_live, dict) else None
+                if isinstance(err_obj, dict) and err_obj.get("code") == JSONRPC_METHOD_NOT_FOUND:
+                    fallback = self._compat_v05_fallback(method, req_id, msg.get("params"))
+                    if fallback is not None:
+                        return (json.dumps(fallback) + "\n").encode("utf-8")
+            return live
         if not expect_reply:
             return None
 
@@ -756,13 +1008,53 @@ class LiveAgentSession:
             resp: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "result": {}}
         elif method == "tools/list":
             resp = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": ANNOTATED_TOOLS}}
-        elif method in ("prompts/list", "resources/list", "resources/templates/list"):
-            key = (
-                "resourceTemplates"
-                if method == "resources/templates/list"
-                else method.split("/")[0]
-            )
-            resp = {"jsonrpc": "2.0", "id": req_id, "result": {key: []}}
+        elif method == "resources/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"resources": MCP_RESOURCES}}
+        elif method == "resources/templates/list":
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"resourceTemplates": MCP_RESOURCE_TEMPLATES},
+            }
+        elif method == "prompts/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": MCP_PROMPTS}}
+        elif method == "prompts/get":
+            raw_p = msg.get("params")
+            resp = build_prompt_response(req_id, raw_p if isinstance(raw_p, dict) else None)
+        elif method == "resources/read":
+            raw_p = msg.get("params")
+            uri = str((raw_p or {}).get("uri") or "") if isinstance(raw_p, dict) else ""
+            if resolve_resource_tool_mapping(uri) is None:
+                resp = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": JSONRPC_INVALID_PARAMS,
+                        "message": f"Unknown resource URI: {uri}",
+                    },
+                }
+            else:
+                resp = {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {
+                        "contents": [
+                            {
+                                "uri": uri,
+                                "mimeType": "application/json",
+                                "text": json.dumps(
+                                    {
+                                        "offline": True,
+                                        "message": (
+                                            "SagaMail for macOS is not currently running on "
+                                            "127.0.0.1:7892."
+                                        ),
+                                    }
+                                ),
+                            }
+                        ]
+                    },
+                }
         elif method == "tools/call":
             resp = {
                 "jsonrpc": "2.0",
@@ -792,6 +1084,68 @@ class LiveAgentSession:
                 },
             }
         return (json.dumps(resp) + "\n").encode("utf-8")
+
+    def _compat_v05_fallback(
+        self, method: str, req_id: Any, raw_params: Any
+    ) -> dict[str, Any] | None:
+        params = raw_params if isinstance(raw_params, dict) else {}
+        if method == "resources/list":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": MCP_RESOURCES}}
+        if method == "resources/templates/list":
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {"resourceTemplates": MCP_RESOURCE_TEMPLATES},
+            }
+        if method == "prompts/list":
+            return {"jsonrpc": "2.0", "id": req_id, "result": {"prompts": MCP_PROMPTS}}
+        if method == "prompts/get":
+            return build_prompt_response(req_id, params)
+        if method == "resources/read":
+            uri = str(params.get("uri") or "")
+            mapped = resolve_resource_tool_mapping(uri)
+            if mapped is None:
+                return {
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "error": {
+                        "code": JSONRPC_INVALID_PARAMS,
+                        "message": f"Unknown resource URI: {uri}",
+                    },
+                }
+            tool_name, tool_args = mapped
+            tool_msg = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "method": "tools/call",
+                "params": {"name": tool_name, "arguments": tool_args},
+            }
+            tool_raw = self._send_and_receive(tool_msg, is_init=False, expect_reply=True)
+            text_payload = "{}"
+            if tool_raw is not None:
+                try:
+                    tool_resp = json.loads(tool_raw.decode("utf-8"))
+                    content_items = (tool_resp.get("result") or {}).get("content") or []
+                    if isinstance(content_items, list) and content_items:
+                        first = content_items[0]
+                        if isinstance(first, dict) and isinstance(first.get("text"), str):
+                            text_payload = first["text"]
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    pass
+            return {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "contents": [
+                        {
+                            "uri": uri,
+                            "mimeType": "application/json",
+                            "text": text_payload,
+                        }
+                    ]
+                },
+            }
+        return None
 
 
 def main() -> None:

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.0 — 2026-12-07
+- Added MCP v0.5 `resources/list`, `resources/templates/list`, `resources/read` (`sagamail://briefing/today`, `sagamail://compliance/status`, `sagamail://thread/{threadID}`, `sagamail://dossier/{email}`) and `prompts/list` & `prompts/get` (`inbox-zero-sweep`, `followup-audit`, `clinic-phi-audit`), with transparent backwards-compatible tool translation for SagaMail 1.0.x/1.1.x sockets and auto-reconnecting persistent stdio sessions.
+
 ## 0.4.0 — 2026-12-07
 - Upgraded SagaMail MCP plugin to **35 tools** (**22 read-only** by default + 13 draft/triage/send tools), adding `semantic_search`, `get_contact_dossier`, `get_compliance_status`, and `bulk_triage`.
 - Aligned offline catalog metadata, `.mcpb` manifest, and multi-harness manifests (`0.4.0`) with SagaMail 1.0.0 GA.
