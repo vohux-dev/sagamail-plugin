@@ -20,15 +20,18 @@ def _load_bridge() -> ModuleType:
     return module
 
 
-def test_bridge_imports_and_exposes_19_annotated_readonly_tools() -> None:
+def test_bridge_imports_and_exposes_22_annotated_readonly_tools() -> None:
     bridge = _load_bridge()
     tools = bridge.ANNOTATED_TOOLS
     assert isinstance(tools, list)
-    assert len(tools) == 19
+    assert len(tools) == 22
     names = [t["name"] for t in tools]
     assert "extract_receipts" in names
     assert "list_calendar_invites" in names
     assert "get_waiting_for_reply" in names
+    assert "semantic_search" in names
+    assert "get_contact_dossier" in names
+    assert "get_compliance_status" in names
     for tool in tools:
         ann = tool["annotations"]
         assert ann["readOnlyHint"] is True
@@ -62,10 +65,10 @@ def test_offline_catalog_serves_initialize_ping_and_tools_list(monkeypatch) -> N
 
     responses = [json.loads(line) for line in out_buf.getvalue().splitlines() if line.strip()]
     assert len(responses) == 3
-    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.3.1"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.4.0"}
     assert responses[1]["result"] == {}
-    assert len(responses[2]["result"]["tools"]) == 19
-    assert len(bridge.ALL_TOOL_TITLES) == 31
+    assert len(responses[2]["result"]["tools"]) == 22
+    assert len(bridge.ALL_TOOL_TITLES) == 35
 
 
 def test_enrich_tools_response_attaches_annotations() -> None:
@@ -117,4 +120,4 @@ def test_bridge_subprocess_offline_handshake() -> None:
     )
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(lines) == 2
-    assert len(lines[1]["result"]["tools"]) == 19
+    assert len(lines[1]["result"]["tools"]) == 22

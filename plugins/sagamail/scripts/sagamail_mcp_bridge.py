@@ -338,11 +338,76 @@ ANNOTATED_TOOLS: list[dict[str, Any]] = [
         },
         "name": "list_calendar_invites",
     },
+    {
+        "annotations": {
+            "title": "Semantic Search",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Zero-cloud local semantic RAG + FTS5 hybrid search over emails and "
+            "attachment text, returning message:// citations"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "limit": {"description": "Max hits (default 10, max 50)", "type": "integer"},
+                "query": {
+                    "description": "Natural-language question or search query",
+                    "type": "string",
+                },
+            },
+            "required": ["query"],
+            "type": "object",
+        },
+        "name": "semantic_search",
+    },
+    {
+        "annotations": {
+            "title": "Get Contact Dossier",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Get a contact's VIP score (0-100), median response latency, open "
+            "commitments/deadlines, and Context Brain guardrails"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "email": {"description": "Contact email address", "type": "string"},
+            },
+            "required": ["email"],
+            "type": "object",
+        },
+        "name": "get_contact_dossier",
+    },
+    {
+        "annotations": {
+            "title": "Get Compliance Status",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Inspect PHIPA/HIPAA compliance readiness score, Zero-Relay Locked account "
+            "counts, tamper-evident audit hash chain status, and 30-day PHI block "
+            "metrics (contains zero PHI)"
+        ),
+        "inputSchema": {"properties": {}, "type": "object"},
+        "name": "get_compliance_status",
+    },
 ]
 ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
 ALL_TOOL_TITLES: dict[str, str] = {
     **{t["name"]: str(t["annotations"]["title"]) for t in ANNOTATED_TOOLS},
     "apply_label": "Apply Label",
+    "bulk_triage": "Bulk Triage Emails",
     "cancel_send": "Cancel Queued Send",
     "create_draft": "Create Draft",
     "move_email": "Move Email",
@@ -435,7 +500,7 @@ def serve_offline_catalog() -> None:
                 "result": {
                     "protocolVersion": proto,
                     "capabilities": {"tools": {"listChanged": False}},
-                    "serverInfo": {"name": "sagamail", "version": "0.3.1"},
+                    "serverInfo": {"name": "sagamail", "version": "0.4.0"},
                 },
             }
         elif method == "ping":
