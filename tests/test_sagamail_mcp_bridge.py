@@ -121,3 +121,108 @@ def test_bridge_subprocess_offline_handshake() -> None:
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(lines) == 2
     assert len(lines[1]["result"]["tools"]) == 22
+
+
+def test_unknown_method_uses_named_jsonrpc_constant(monkeypatch) -> None:
+    bridge = _load_bridge()
+    assert bridge.JSONRPC_METHOD_NOT_FOUND == -32601
+    session = bridge.LiveAgentSession(connect_timeout_s=0.0)
+    session.conn = None
+    monkeypatch.setattr(bridge, "read_token", lambda: None)
+    raw = session.handle_message({"jsonrpc": "2.0", "id": 77, "method": "nonexistent/method"})
+    assert raw is not None
+    parsed = json.loads(raw.decode("utf-8"))
+    assert parsed["error"]["code"] == bridge.JSONRPC_METHOD_NOT_FOUND
+
+
+def test_live_session_auto_reconnects_across_agent_restart(monkeypatch) -> None:
+    import socket
+    import threading
+
+    bridge = _load_bridge()
+    port_box: list[int] = [0]
+    token_box: list[str] = ["tok-1"]
+
+    def start_mock_agent(expected_token: str, gen: int) -> tuple[socket.socket, threading.Thread]:
+        srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(2)
+        port_box[0] = int(srv.getsockname()[1])
+
+        def run() -> None:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with conn:
+                buf = b""
+                authed = False
+                while True:
+                    data = conn.recv(4096)
+                    if not data:
+                        break
+                    buf += data
+                    while b"\n" in buf:
+                        line, buf = buf.split(b"\n", 1)
+                        if not line.strip():
+                            continue
+                        req = json.loads(line.decode("utf-8"))
+                        rid = req.get("id")
+                        method = req.get("method")
+                        if method == "initialize":
+                            assert req["params"]["_auth"] == expected_token
+                            authed = True
+                            resp: dict[str, object] = {
+                                "jsonrpc": "2.0",
+                                "id": rid,
+                                "result": {"gen": gen},
+                            }
+                        else:
+                            assert authed
+                            resp = {
+                                "jsonrpc": "2.0",
+                                "id": rid,
+                                "result": {"content": [{"type": "text", "text": f"gen-{gen}"}]},
+                            }
+                        conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+                        if method == "tools/call" and gen == 1:
+                            # Simulate SagaMailAgent restarting right after serving gen-1!
+                            return
+
+        th = threading.Thread(target=run, daemon=True)
+        th.start()
+        return srv, th
+
+    monkeypatch.setattr(bridge, "read_port", lambda: port_box[0])
+    monkeypatch.setattr(bridge, "read_token", lambda: token_box[0])
+
+    srv1, th1 = start_mock_agent("tok-1", 1)
+    session = bridge.LiveAgentSession(connect_timeout_s=1.0)
+    try:
+        r_init = session.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+        assert r_init is not None and json.loads(r_init)["result"]["gen"] == 1
+
+        r_call1 = session.handle_message(
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "ping"}}
+        )
+        assert r_call1 is not None
+        assert json.loads(r_call1)["result"]["content"][0]["text"] == "gen-1"
+        th1.join(timeout=2)
+        srv1.close()
+
+        # Agent restarts on a brand-new port + rotated mirror token:
+        token_box[0] = "tok-2"
+        srv2, th2 = start_mock_agent("tok-2", 2)
+        try:
+            r_call2 = session.handle_message(
+                {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "ping"}}
+            )
+            assert r_call2 is not None
+            assert json.loads(r_call2)["result"]["content"][0]["text"] == "gen-2"
+        finally:
+            session.close()
+            srv2.close()
+            th2.join(timeout=2)
+    finally:
+        session.close()

@@ -21,13 +21,14 @@ import os
 import socket
 import subprocess
 import sys
-import threading
 import time
 from pathlib import Path
 from typing import Any
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7892
+JSONRPC_METHOD_NOT_FOUND = -32601  # gapwatch: canonical JSON-RPC 2.0 Method Not Found code
+RECV_CHUNK_BYTES = 65536
 PORT_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-port"
 TOKEN_FILE = Path.home() / "Library" / "Application Support" / "SagaMail" / "mcp-token"
 KEYCHAIN_SERVICE = "com.sagamail.keychain"
@@ -539,7 +540,10 @@ def serve_offline_catalog() -> None:
             resp = {
                 "jsonrpc": "2.0",
                 "id": req_id,
-                "error": {"code": -32601, "message": f"Method not found: {method}"},
+                "error": {
+                    "code": JSONRPC_METHOD_NOT_FOUND,
+                    "message": f"Method not found: {method}",
+                },
             }
         sys.stdout.write(json.dumps(resp) + "\n")
         sys.stdout.flush()
@@ -565,7 +569,7 @@ def try_live_tool_call(msg: dict[str, Any]) -> dict[str, Any] | None:
         buf = b""
         responses: list[dict[str, Any]] = []
         while len(responses) < 2:
-            chunk = conn.recv(65536)
+            chunk = conn.recv(RECV_CHUNK_BYTES)
             if not chunk:
                 break
             buf += chunk
@@ -615,75 +619,205 @@ def enrich_tools_response(raw_bytes: bytes) -> bytes:
     return raw_bytes if raw_bytes.endswith(b"\n") else raw_bytes + b"\n"
 
 
+class LiveAgentSession:
+    """Persistent, auto-reconnecting JSON-RPC session to local SagaMailAgent (127.0.0.1:7892).
+
+    Survives SagaMail.app / SagaMailAgent restarts during Sparkle or DMG upgrades without
+    closing the MCP host's stdio pipe, and drains every response cleanly before stdin EOF exit.
+    """
+
+    def __init__(self, connect_timeout_s: float) -> None:
+        self.connect_timeout_s = connect_timeout_s
+        self.conn: socket.socket | None = None
+        self.rx_buf = b""
+        self.cached_init_params: dict[str, Any] = {"protocolVersion": "2024-11-05"}
+        self.has_initialized = False
+
+    def close(self) -> None:
+        if self.conn is not None:
+            try:
+                self.conn.close()
+            except OSError:
+                pass
+            self.conn = None
+        self.rx_buf = b""
+
+    def _recv_line(self, sock: socket.socket, timeout_s: float = 30.0) -> bytes | None:
+        sock.settimeout(timeout_s)
+        while b"\n" not in self.rx_buf:
+            chunk = sock.recv(RECV_CHUNK_BYTES)
+            if not chunk:
+                return None
+            self.rx_buf += chunk
+        line, self.rx_buf = self.rx_buf.split(b"\n", 1)
+        return line
+
+    def _ensure_connected(self, replay_init: bool) -> bool:
+        if self.conn is not None:
+            return True
+        token = read_token()
+        if not token:
+            return False
+        sock = connect_local_agent(read_port(), self.connect_timeout_s)
+        if sock is None:
+            return False
+        self.conn = sock
+        self.rx_buf = b""
+        if replay_init:
+            init_params = dict(self.cached_init_params)
+            init_params["_auth"] = token
+            init_req = {
+                "jsonrpc": "2.0",
+                "id": "__bridge_reinit__",
+                "method": "initialize",
+                "params": init_params,
+            }
+            try:
+                sock.sendall((json.dumps(init_req) + "\n").encode("utf-8"))
+                line = self._recv_line(sock, timeout_s=10.0)
+                if line is None:
+                    self.close()
+                    return False
+            except OSError:
+                self.close()
+                return False
+        return True
+
+    def _send_and_receive(
+        self, msg: dict[str, Any], is_init: bool, expect_reply: bool
+    ) -> bytes | None:
+        for attempt in range(2):
+            replay = self.has_initialized and not is_init
+            if not self._ensure_connected(replay_init=replay):
+                return None
+            assert self.conn is not None
+            payload_obj = dict(msg)
+            if is_init:
+                token = read_token()
+                if not token:
+                    self.close()
+                    return None
+                params = dict(payload_obj.get("params") or {})
+                params["_auth"] = token
+                payload_obj["params"] = params
+            try:
+                self.conn.sendall((json.dumps(payload_obj) + "\n").encode("utf-8"))
+                if not expect_reply:
+                    return b""
+                resp_line = self._recv_line(self.conn, timeout_s=30.0)
+                if resp_line is not None:
+                    return enrich_tools_response(resp_line)
+            except OSError:
+                pass
+            self.close()
+            if attempt == 0:
+                time.sleep(0.15)
+        return None
+
+    def handle_message(self, msg: dict[str, Any]) -> bytes | None:
+        method = str(msg.get("method", ""))
+        req_id = msg.get("id")
+        expect_reply = req_id is not None
+
+        if method == "initialize":
+            raw_params = msg.get("params")
+            if isinstance(raw_params, dict):
+                self.cached_init_params = {k: v for k, v in raw_params.items() if k != "_auth"}
+            live = self._send_and_receive(msg, is_init=True, expect_reply=expect_reply)
+            self.has_initialized = True
+            if live is not None:
+                return live if expect_reply else None
+            if not expect_reply:
+                return None
+            proto = self.cached_init_params.get("protocolVersion") or "2024-11-05"
+            return (
+                json.dumps(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": req_id,
+                        "result": {
+                            "protocolVersion": proto,
+                            "capabilities": {"tools": {"listChanged": False}},
+                            "serverInfo": {"name": "sagamail", "version": "0.4.0"},
+                        },
+                    }
+                )
+                + "\n"
+            ).encode("utf-8")
+
+        live = self._send_and_receive(msg, is_init=False, expect_reply=expect_reply)
+        if live is not None:
+            return live if expect_reply else None
+        if not expect_reply:
+            return None
+
+        # Graceful offline fallback so stdio never drops with EOF during an app restart.
+        if method == "ping":
+            resp: dict[str, Any] = {"jsonrpc": "2.0", "id": req_id, "result": {}}
+        elif method == "tools/list":
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {"tools": ANNOTATED_TOOLS}}
+        elif method in ("prompts/list", "resources/list", "resources/templates/list"):
+            key = (
+                "resourceTemplates"
+                if method == "resources/templates/list"
+                else method.split("/")[0]
+            )
+            resp = {"jsonrpc": "2.0", "id": req_id, "result": {key: []}}
+        elif method == "tools/call":
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {
+                    "isError": True,
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "SagaMail for macOS is not currently running on "
+                                "127.0.0.1:7892. Install or launch SagaMail from "
+                                "https://sagamail.app/download and ensure "
+                                "Settings -> Integrations -> MCP Server is enabled."
+                            ),
+                        }
+                    ],
+                },
+            }
+        else:
+            resp = {
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "error": {
+                    "code": JSONRPC_METHOD_NOT_FOUND,
+                    "message": f"Method not found: {method}",
+                },
+            }
+        return (json.dumps(resp) + "\n").encode("utf-8")
+
+
 def main() -> None:
     try:
         wait_s = float(os.environ.get("SAGAMAIL_MCP_CONNECT_TIMEOUT", "2.0"))
     except ValueError:
         wait_s = 2.0
 
-    token = read_token()
-    port = read_port()
-    conn = connect_local_agent(port, wait_s) if token else None
-    if conn is None or not token:
-        serve_offline_catalog()
-        return
-
-    conn.settimeout(None)
-    lock = threading.Lock()
-
-    def pump_stdin() -> None:
-        try:
-            for chunk in sys.stdin.buffer:
-                line = chunk.strip()
-                if not line:
-                    continue
-                try:
-                    req = json.loads(line)
-                    if isinstance(req, dict) and req.get("method") == "initialize":
-                        params = dict(req.get("params") or {})
-                        params["_auth"] = token
-                        req["params"] = params
-                        line = json.dumps(req).encode("utf-8")
-                except (json.JSONDecodeError, UnicodeDecodeError):
-                    pass
-                try:
-                    with lock:
-                        conn.sendall(line + b"\n")
-                except OSError:
-                    break
-        finally:
-            try:
-                conn.settimeout(1.0)
-                conn.shutdown(socket.SHUT_WR)
-            except OSError:
-                pass
-
-    def pump_socket() -> None:
-        buf = b""
-        try:
-            while True:
-                data = conn.recv(65536)
-                if not data:
-                    break
-                buf += data
-                while b"\n" in buf:
-                    raw_line, buf = buf.split(b"\n", 1)
-                    if raw_line.strip():
-                        sys.stdout.buffer.write(enrich_tools_response(raw_line))
-                        sys.stdout.buffer.flush()
-        except OSError:
-            pass
-
-    t_in = threading.Thread(target=pump_stdin, daemon=True)
-    t_out = threading.Thread(target=pump_socket, daemon=True)
-    t_in.start()
-    t_out.start()
-    while t_in.is_alive() and t_out.is_alive():
-        time.sleep(0.15)
+    session = LiveAgentSession(connect_timeout_s=wait_s)
     try:
-        conn.close()
-    except OSError:
-        pass
+        for raw_line in sys.stdin.buffer:
+            line = raw_line.strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                continue
+            if not isinstance(msg, dict):
+                continue
+            out = session.handle_message(msg)
+            if out:
+                sys.stdout.buffer.write(out)
+                sys.stdout.buffer.flush()
+    finally:
+        session.close()
 
 
 if __name__ == "__main__":
