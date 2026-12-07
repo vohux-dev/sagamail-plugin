@@ -65,7 +65,9 @@ def test_offline_catalog_serves_initialize_ping_and_tools_list(monkeypatch) -> N
 
     responses = [json.loads(line) for line in out_buf.getvalue().splitlines() if line.strip()]
     assert len(responses) == 3
-    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.4.0"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.5.0"}
+    assert "resources" in responses[0]["result"]["capabilities"]
+    assert "prompts" in responses[0]["result"]["capabilities"]
     assert responses[1]["result"] == {}
     assert len(responses[2]["result"]["tools"]) == 22
     assert len(bridge.ALL_TOOL_TITLES) == 35
@@ -226,3 +228,122 @@ def test_live_session_auto_reconnects_across_agent_restart(monkeypatch) -> None:
             th2.join(timeout=2)
     finally:
         session.close()
+
+
+def test_v05_resources_and_prompts_offline_and_live_fallback(monkeypatch) -> None:
+    import socket
+    import threading
+
+    bridge = _load_bridge()
+    assert len(bridge.MCP_RESOURCES) == 2
+    assert len(bridge.MCP_RESOURCE_TEMPLATES) == 2
+    assert len(bridge.MCP_PROMPTS) == 3
+
+    # 1. Offline prompts/get + resources/list + resources/templates/list
+    session_off = bridge.LiveAgentSession(connect_timeout_s=0.0)
+    monkeypatch.setattr(bridge, "read_token", lambda: None)
+    r_res = json.loads(
+        session_off.handle_message({"jsonrpc": "2.0", "id": 10, "method": "resources/list"})
+    )
+    assert [x["uri"] for x in r_res["result"]["resources"]] == [
+        "sagamail://briefing/today",
+        "sagamail://compliance/status",
+    ]
+    r_tpl = json.loads(
+        session_off.handle_message(
+            {"jsonrpc": "2.0", "id": 11, "method": "resources/templates/list"}
+        )
+    )
+    assert [x["uriTemplate"] for x in r_tpl["result"]["resourceTemplates"]] == [
+        "sagamail://thread/{threadID}",
+        "sagamail://dossier/{email}",
+    ]
+    r_prm = json.loads(
+        session_off.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 12,
+                "method": "prompts/get",
+                "params": {"name": "clinic-phi-audit", "arguments": {"account": "clinic-1"}},
+            }
+        )
+    )
+    assert "clinic-1" in r_prm["result"]["messages"][0]["content"]["text"]
+
+    # 2. Live 1.0.x compatibility fallback: daemon returns -32601 on resources/read,
+    #    bridge transparently translates sagamail://dossier/dr@epione.ca -> get_contact_dossier!
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(2)
+    port = int(srv.getsockname()[1])
+
+    def run_legacy_daemon() -> None:
+        conn, _ = srv.accept()
+        with conn:
+            buf = b""
+            while True:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    raw_line, buf = buf.split(b"\n", 1)
+                    if not raw_line.strip():
+                        continue
+                    req = json.loads(raw_line.decode("utf-8"))
+                    m = req.get("method")
+                    rid = req.get("id")
+                    if m == "initialize":
+                        resp: dict[str, object] = {
+                            "jsonrpc": "2.0",
+                            "id": rid,
+                            "result": {"capabilities": {"tools": {"listChanged": False}}},
+                        }
+                    elif m == "tools/call":
+                        assert req["params"]["name"] == "get_contact_dossier"
+                        assert req["params"]["arguments"] == {"email": "dr@epione.ca"}
+                        resp = {
+                            "jsonrpc": "2.0",
+                            "id": rid,
+                            "result": {
+                                "content": [{"type": "text", "text": json.dumps({"vipScore": 94})}]
+                            },
+                        }
+                    else:
+                        resp = {
+                            "jsonrpc": "2.0",
+                            "id": rid,
+                            "error": {"code": -32601, "message": "Method not found"},
+                        }
+                    conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
+
+    th = threading.Thread(target=run_legacy_daemon, daemon=True)
+    th.start()
+    monkeypatch.setattr(bridge, "read_port", lambda: port)
+    monkeypatch.setattr(bridge, "read_token", lambda: "tok-v05")
+    session_live = bridge.LiveAgentSession(connect_timeout_s=1.0)
+    try:
+        init_raw = session_live.handle_message({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+        assert init_raw is not None
+        init_obj = json.loads(init_raw)
+        assert "resources" in init_obj["result"]["capabilities"]
+        assert "prompts" in init_obj["result"]["capabilities"]
+
+        read_raw = session_live.handle_message(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "resources/read",
+                "params": {"uri": "sagamail://dossier/dr@epione.ca"},
+            }
+        )
+        assert read_raw is not None
+        read_obj = json.loads(read_raw)
+        contents = read_obj["result"]["contents"]
+        assert contents[0]["uri"] == "sagamail://dossier/dr@epione.ca"
+        assert json.loads(contents[0]["text"])["vipScore"] == 94
+    finally:
+        session_live.close()
+        srv.close()
+        th.join(timeout=2)

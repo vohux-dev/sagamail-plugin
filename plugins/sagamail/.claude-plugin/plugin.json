@@ -1,6 +1,6 @@
 {
   "name": "sagamail",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Local-first macOS email search, thread context, Today Briefing, attachment extraction, and draft-first triage via SagaMail.",
   "author": {
     "name": "Vohux Inc.",
