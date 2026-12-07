@@ -1,6 +1,6 @@
 [project]
 name = "sagamail-plugin"
-version = "0.3.0"
+version = "0.4.0"
 description = "Official SagaMail Universal MCP Bridge & Agent Skills"
 requires-python = ">=3.11"
 
@@ -23,3 +23,10 @@ include = ["plugins/sagamail/scripts", "tests"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "quick: fast unit checks (<1s) with zero network or external app dependencies",
+    "standard: default CI suite covering stdio framing, reconnect, and schema contracts",
+    "full: full end-to-end subprocess and socket integration checks",
+    "slow: long-running soak or timeout tests",
+    "live: opt-in checks against a running local SagaMail.app instance",
+]
