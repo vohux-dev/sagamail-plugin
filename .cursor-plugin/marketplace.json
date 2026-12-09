@@ -9,7 +9,7 @@
       "name": "sagamail",
       "source": "./plugins/sagamail",
       "description": "Local-first macOS email search, Today Briefing, attachment extraction, and inbox triage via SagaMail.",
-      "version": "0.5.0"
+      "version": "0.6.0"
     }
   ]
 }

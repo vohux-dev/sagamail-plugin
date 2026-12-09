@@ -20,11 +20,11 @@ def _load_bridge() -> ModuleType:
     return module
 
 
-def test_bridge_imports_and_exposes_22_annotated_readonly_tools() -> None:
+def test_bridge_imports_and_exposes_27_annotated_readonly_tools() -> None:
     bridge = _load_bridge()
     tools = bridge.ANNOTATED_TOOLS
     assert isinstance(tools, list)
-    assert len(tools) == 22
+    assert len(tools) == 27
     names = [t["name"] for t in tools]
     assert "extract_receipts" in names
     assert "list_calendar_invites" in names
@@ -32,6 +32,11 @@ def test_bridge_imports_and_exposes_22_annotated_readonly_tools() -> None:
     assert "semantic_search" in names
     assert "get_contact_dossier" in names
     assert "get_compliance_status" in names
+    assert "preview_outbound_draft" in names
+    assert "summarize_thread_memory" in names
+    assert "prepare_chartvault_intake" in names
+    assert "extract_finance_ledger_batch" in names
+    assert "get_executive_escalation_digest" in names
     for tool in tools:
         ann = tool["annotations"]
         assert ann["readOnlyHint"] is True
@@ -65,12 +70,12 @@ def test_offline_catalog_serves_initialize_ping_and_tools_list(monkeypatch) -> N
 
     responses = [json.loads(line) for line in out_buf.getvalue().splitlines() if line.strip()]
     assert len(responses) == 3
-    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.5.0"}
+    assert responses[0]["result"]["serverInfo"] == {"name": "sagamail", "version": "0.6.0"}
     assert "resources" in responses[0]["result"]["capabilities"]
     assert "prompts" in responses[0]["result"]["capabilities"]
     assert responses[1]["result"] == {}
-    assert len(responses[2]["result"]["tools"]) == 22
-    assert len(bridge.ALL_TOOL_TITLES) == 35
+    assert len(responses[2]["result"]["tools"]) == 27
+    assert len(bridge.ALL_TOOL_TITLES) == 40
 
 
 def test_enrich_tools_response_attaches_annotations() -> None:
@@ -122,7 +127,7 @@ def test_bridge_subprocess_offline_handshake() -> None:
     )
     lines = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
     assert len(lines) == 2
-    assert len(lines[1]["result"]["tools"]) == 22
+    assert len(lines[1]["result"]["tools"]) == 27
 
 
 def test_unknown_method_uses_named_jsonrpc_constant(monkeypatch) -> None:
@@ -236,8 +241,8 @@ def test_v05_resources_and_prompts_offline_and_live_fallback(monkeypatch) -> Non
 
     bridge = _load_bridge()
     assert len(bridge.MCP_RESOURCES) == 2
-    assert len(bridge.MCP_RESOURCE_TEMPLATES) == 2
-    assert len(bridge.MCP_PROMPTS) == 3
+    assert len(bridge.MCP_RESOURCE_TEMPLATES) == 3
+    assert len(bridge.MCP_PROMPTS) == 6
 
     # 1. Offline prompts/get + resources/list + resources/templates/list
     session_off = bridge.LiveAgentSession(connect_timeout_s=0.0)
@@ -256,8 +261,13 @@ def test_v05_resources_and_prompts_offline_and_live_fallback(monkeypatch) -> Non
     )
     assert [x["uriTemplate"] for x in r_tpl["result"]["resourceTemplates"]] == [
         "sagamail://thread/{threadID}",
+        "sagamail://memory/thread/{threadID}",
         "sagamail://dossier/{email}",
     ]
+    assert bridge.resolve_resource_tool_mapping("sagamail://memory/thread/th-42") == (
+        "summarize_thread_memory",
+        {"threadID": "th-42"},
+    )
     r_prm = json.loads(
         session_off.handle_message(
             {
@@ -269,6 +279,22 @@ def test_v05_resources_and_prompts_offline_and_live_fallback(monkeypatch) -> Non
         )
     )
     assert "clinic-1" in r_prm["result"]["messages"][0]["content"]["text"]
+    for cross_prompt in (
+        "chartvault-referral-intake",
+        "corpbooks-financeflow-receipts",
+        "moonitor-executive-brief",
+    ):
+        r_cp = json.loads(
+            session_off.handle_message(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 13,
+                    "method": "prompts/get",
+                    "params": {"name": cross_prompt, "arguments": {"account": "acc-42"}},
+                }
+            )
+        )
+        assert "acc-42" in r_cp["result"]["messages"][0]["content"]["text"]
 
     # 2. Live 1.0.x compatibility fallback: daemon returns -32601 on resources/read,
     #    bridge transparently translates sagamail://dossier/dr@epione.ca -> get_contact_dossier!

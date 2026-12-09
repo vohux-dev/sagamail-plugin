@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 — 2026-12-08
+
+- Added approval-gated outbound draft preview (`preview_outbound_draft`) with PHIPA preflight scan, Zero-Relay Lock verification, unresolved `{{variable}}` detection, and SHA-256 `approvalDigest`.
+- Added grounded thread memory tool (`summarize_thread_memory`) and MCP resource template `sagamail://memory/thread/{threadID}` emitting `message://` citations and open commitments.
+- Added first-class cross-product workflow bridges and MCP prompts for **ChartVault** (`prepare_chartvault_intake` / `chartvault-referral-intake` under strict `--privacy-tier cloud-safe`), **FinanceFlow & CorpBooks** (`extract_finance_ledger_batch` / `corpbooks-financeflow-receipts`), and **Moonitor** (`get_executive_escalation_digest` / `moonitor-executive-brief`).
+
 ## 0.5.0 — 2026-12-07
 - Added MCP v0.5 `resources/list`, `resources/templates/list`, `resources/read` (`sagamail://briefing/today`, `sagamail://compliance/status`, `sagamail://thread/{threadID}`, `sagamail://dossier/{email}`) and `prompts/list` & `prompts/get` (`inbox-zero-sweep`, `followup-audit`, `clinic-phi-audit`), with transparent backwards-compatible tool translation for SagaMail 1.0.x/1.1.x sockets and auto-reconnecting persistent stdio sessions.
 

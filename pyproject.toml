@@ -1,6 +1,6 @@
 [project]
 name = "sagamail-plugin"
-version = "0.5.0"
+version = "0.6.0"
 description = "Official SagaMail Universal MCP Bridge & Agent Skills"
 requires-python = ">=3.11"
 
