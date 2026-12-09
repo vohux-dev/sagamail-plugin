@@ -2,7 +2,7 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.sagamail/sagamail",
   "title": "SagaMail",
-  "description": "Local-first macOS email MCP v0.6: approval-gated draft previews, thread memory, and zero-PHI bridges.",
+  "description": "Local-first macOS email MCP v0.6: draft previews, thread memory, and zero-PHI bridges.",
   "version": "0.6.0",
   "websiteUrl": "https://sagamail.app",
   "repository": {
