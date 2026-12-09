@@ -27,7 +27,7 @@ from typing import Any
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 7892
-SERVER_VERSION = "0.5.0"
+SERVER_VERSION = "0.6.0"
 JSONRPC_METHOD_NOT_FOUND = -32601  # gapwatch: canonical JSON-RPC 2.0 Method Not Found code
 JSONRPC_INVALID_PARAMS = -32602  # gapwatch: canonical JSON-RPC 2.0 Invalid Params code
 RECV_CHUNK_BYTES = 65536
@@ -405,6 +405,123 @@ ANNOTATED_TOOLS: list[dict[str, Any]] = [
         "inputSchema": {"properties": {}, "type": "object"},
         "name": "get_compliance_status",
     },
+    {
+        "annotations": {
+            "title": "Preview Outbound Draft",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Approval-gated preflight preview of a draft (PHIPA policy scan, Zero-Relay Lock "
+            "status, unresolved {{variables}}, external recipient domains, and SHA-256 "
+            "approvalDigest) without sending"
+        ),
+        "inputSchema": {
+            "properties": {
+                "draftID": {
+                    "description": "Draft ID to preview before human-confirmed send_draft",
+                    "type": "string",
+                }
+            },
+            "required": ["draftID"],
+            "type": "object",
+        },
+        "name": "preview_outbound_draft",
+    },
+    {
+        "annotations": {
+            "title": "Summarize Thread Memory",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Generate a grounded thread memory summary with message:// citations, open "
+            "commitments, and Zero-Relay Lock enforcement"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "threadID": {"description": "Thread ID or message ID", "type": "string"},
+            },
+            "required": ["threadID"],
+            "type": "object",
+        },
+        "name": "summarize_thread_memory",
+    },
+    {
+        "annotations": {
+            "title": "Prepare ChartVault Clinical Intake",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Zero-PHI clinical referral/consult intake bridge for ChartVault (--privacy-tier "
+            "cloud-safe): returns opaque IDs and local attachment file paths without raw "
+            "patient names or prose"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional clinic account ID filter", "type": "string"},
+                "limit": {"description": "Max items (default 25, max 100)", "type": "integer"},
+            },
+            "type": "object",
+        },
+        "name": "prepare_chartvault_intake",
+    },
+    {
+        "annotations": {
+            "title": "Extract Finance Ledger Batch",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Extract structured double-entry bookkeeping & CRA GST/HST ledger candidates "
+            "(FinanceFlow & CorpBooks GIFI categories + local attachment paths) with "
+            "message:// citations"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "limit": {
+                    "description": "Max receipts to inspect (default 50, max 250)",
+                    "type": "integer",
+                },
+                "query": {"description": "Optional vendor or keyword filter", "type": "string"},
+            },
+            "type": "object",
+        },
+        "name": "extract_finance_ledger_batch",
+    },
+    {
+        "annotations": {
+            "title": "Get Executive Escalation Digest",
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": False,
+        },
+        "description": (
+            "Moonitor executive triage bridge surfacing high-VIP unread threads, overdue "
+            "waiting-for-reply commitments, and upcoming calendar invites"
+        ),
+        "inputSchema": {
+            "properties": {
+                "account": {"description": "Optional account ID filter", "type": "string"},
+                "days": {"description": "Lookback window in days (default 14)", "type": "integer"},
+                "limit": {"description": "Max items per bucket (default 20)", "type": "integer"},
+            },
+            "type": "object",
+        },
+        "name": "get_executive_escalation_digest",
+    },
 ]
 ANNOTATIONS_BY_NAME = {t["name"]: t["annotations"] for t in ANNOTATED_TOOLS}
 ALL_TOOL_TITLES: dict[str, str] = {
@@ -455,6 +572,15 @@ MCP_RESOURCE_TEMPLATES: list[dict[str, Any]] = [
         "uriTemplate": "sagamail://thread/{threadID}",
         "name": "Email Thread Transcript",
         "description": "Chronological messages in an email thread by threadID",
+        "mimeType": "application/json",
+    },
+    {
+        "uriTemplate": "sagamail://memory/thread/{threadID}",
+        "name": "Grounded Thread Memory",
+        "description": (
+            "Pooled-AI grounded thread summary, open commitments, and message:// citations "
+            "with Zero-Relay Lock enforcement"
+        ),
         "mimeType": "application/json",
     },
     {
@@ -521,6 +647,63 @@ MCP_PROMPTS: list[dict[str, Any]] = [
             },
         ],
     },
+    {
+        "name": "chartvault-referral-intake",
+        "description": (
+            "Bridge incoming clinical referral/consult attachments to ChartVault "
+            "(--privacy-tier cloud-safe) using opaque IDs and local file paths only"
+        ),
+        "arguments": [
+            {
+                "name": "account",
+                "description": "Optional clinic account ID",
+                "required": False,
+            },
+            {
+                "name": "specialty",
+                "description": "Optional ChartVault specialty pack (e.g. pain-msk)",
+                "required": False,
+            },
+        ],
+    },
+    {
+        "name": "corpbooks-financeflow-receipts",
+        "description": (
+            "Extract structured invoices and receipts with CRA GST/HST splits, CorpBooks GIFI "
+            "account codes, and local PDF paths"
+        ),
+        "arguments": [
+            {
+                "name": "account",
+                "description": "Optional corporate/business account ID",
+                "required": False,
+            },
+            {
+                "name": "query",
+                "description": "Optional vendor or period filter",
+                "required": False,
+            },
+        ],
+    },
+    {
+        "name": "moonitor-executive-brief",
+        "description": (
+            "Generate a Moonitor executive briefing combining high-VIP unread threads, overdue "
+            "waiting-for-reply escalations, and approval-gated reply drafts"
+        ),
+        "arguments": [
+            {
+                "name": "account",
+                "description": "Optional account ID filter",
+                "required": False,
+            },
+            {
+                "name": "days",
+                "description": "Lookback window in days (default 14)",
+                "required": False,
+            },
+        ],
+    },
 ]
 
 
@@ -564,6 +747,44 @@ def build_prompt_response(req_id: Any, params: dict[str, Any] | None) -> dict[st
             "3. Never paste raw patient names, health card numbers, or clinical prose into output."
         )
         desc = MCP_PROMPTS[2]["description"]
+    elif name == "chartvault-referral-intake":
+        acct = str(args.get("account") or "all Zero-Relay clinical accounts")
+        pack = str(args.get("specialty") or "pain-msk")
+        text = (
+            f"Stage incoming clinical referrals from {acct} into ChartVault ({pack}) under "
+            "strict `--privacy-tier cloud-safe` lock.\n"
+            "1. Call `prepare_chartvault_intake` (zero raw PHI returned — opaque IDs and local "
+            "file paths only).\n"
+            "2. Pass each `localAttachmentPaths` file directly to "
+            "`chartvault_ingest(file_path=...)` "
+            "so OCR and local Ollama (`127.0.0.1`) process all PHI air-gapped.\n"
+            "3. Never echo patient names, health card numbers, or consult prose into chat."
+        )
+        desc = MCP_PROMPTS[3]["description"]
+    elif name == "corpbooks-financeflow-receipts":
+        acct = str(args.get("account") or "all accounts")
+        q = str(args.get("query") or "invoice OR receipt")
+        text = (
+            f'Extract a structured bookkeeping ledger batch across {acct} matching "{q}".\n'
+            "1. Call `extract_finance_ledger_batch` to collect vendor, date, total, CRA GST/HST "
+            "estimate, FinanceFlow category, CorpBooks GIFI code, and `message://` citations.\n"
+            "2. Present a clean reconciliation table ready for FinanceFlow / CorpBooks import "
+            "without mutating mail state."
+        )
+        desc = MCP_PROMPTS[4]["description"]
+    elif name == "moonitor-executive-brief":
+        acct = str(args.get("account") or "all accounts")
+        days = str(args.get("days") or "14")
+        text = (
+            f"Build a Moonitor executive escalation briefing across {acct} "
+            f"(lookback {days} days).\n"
+            f"1. Call `get_executive_escalation_digest` with days={days}.\n"
+            "2. Read `sagamail://memory/thread/{threadID}` for top VIP escalations to ground "
+            "context with `message://` citations.\n"
+            "3. Stage any requested reply drafts via `create_draft` + `preview_outbound_draft`; "
+            "never call `send_draft` without explicit human confirmation in the current turn."
+        )
+        desc = MCP_PROMPTS[5]["description"]
     else:
         return {
             "jsonrpc": "2.0",
@@ -594,6 +815,10 @@ def resolve_resource_tool_mapping(uri: str) -> tuple[str, dict[str, Any]] | None
         return ("get_today_briefing", {})
     if clean == "sagamail://compliance/status":
         return ("get_compliance_status", {})
+    if clean.startswith("sagamail://memory/thread/"):
+        tid = clean.removeprefix("sagamail://memory/thread/").strip("/")
+        if tid:
+            return ("summarize_thread_memory", {"threadID": tid})
     if clean.startswith("sagamail://thread/"):
         tid = clean.removeprefix("sagamail://thread/").strip("/")
         if tid:

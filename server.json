@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "app.sagamail/sagamail",
   "title": "SagaMail",
-  "description": "Local-first macOS email search, Today Briefing, MCP resources & prompts, and triage via SagaMail.",
-  "version": "0.5.0",
+  "description": "Local-first macOS email MCP v0.6: approval-gated draft previews, thread memory, and zero-PHI bridges.",
+  "version": "0.6.0",
   "websiteUrl": "https://sagamail.app",
   "repository": {
     "url": "https://github.com/vohux-dev/sagamail-plugin",
@@ -12,8 +12,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/vohux-dev/sagamail-plugin/releases/download/v0.5.0/sagamail-0.5.0.mcpb",
-      "fileSha256": "a86eed96453de127fe41314a7daf235ef66db57e6742f3a6b75001def1cf9bd9",
+      "identifier": "https://github.com/vohux-dev/sagamail-plugin/releases/download/v0.6.0/sagamail-0.6.0.mcpb",
+      "fileSha256": "d24753fcf0078b496ff3216bf011f0871152a0c534e9bee06e7989f558277f15",
       "transport": {
         "type": "stdio"
       }
